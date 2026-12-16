@@ -8,6 +8,7 @@ const IMPL = {
   barra: require('./games/barra'),
   werewolf: require('./games/werewolf'),
   uno: require('./games/uno'),
+  draw: require('./games/draw'),
 };
 
 const app = express();
@@ -38,7 +39,7 @@ const GAMES = {
   draw: {
     id: 'draw', icon: '🎨', name: 'ارسم وخمّن',
     desc: 'واحد يرسم والباقي يخمّنو الكلمة قبل ما يخلص الوقت.',
-    min: 3, max: 12, ready: false, soon: true,
+    min: 3, max: 12, ready: true,
   },
   quiz: {
     id: 'quiz', icon: '⚡', name: 'تحدي الأسئلة',
