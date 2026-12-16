@@ -8,7 +8,6 @@ const IMPL = {
   barra: require('./games/barra'),
   werewolf: require('./games/werewolf'),
   uno: require('./games/uno'),
-  draw: require('./games/draw'),
 };
 
 const app = express();
@@ -17,6 +16,62 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+
+// ───────────── إعدادات ICE للصوت (STUN + TURN) ─────────────
+// بدون TURN، الاتصال الصوتي يفشل كثيراً بين الكمبيوتر والتيليفون (داتا الموبايل CGNAT).
+// فعّلو واحد من هذي الخيارات بمتغيرات البيئة في الاستضافة:
+//   1) Cloudflare : CF_TURN_KEY_ID + CF_TURN_KEY_TOKEN
+//   2) Metered    : METERED_DOMAIN (مثلاً myapp.metered.live) + METERED_API_KEY
+//   3) يدوي/coturn: TURN_URLS (مفصولة بفاصلة) + TURN_USERNAME + TURN_CREDENTIAL
+const STUN_ONLY = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const ICE_TTL_SEC = 24 * 3600;
+let iceCache = { at: 0, data: null };
+
+function hasTurn(servers) {
+  return servers.some((s) => [].concat(s.urls).some((u) => /^turns?:/i.test(u)));
+}
+
+async function loadIceServers() {
+  const env = process.env;
+  if (env.CF_TURN_KEY_ID && env.CF_TURN_KEY_TOKEN) {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.CF_TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.CF_TURN_KEY_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: ICE_TTL_SEC }),
+    });
+    if (!r.ok) throw new Error('Cloudflare TURN HTTP ' + r.status);
+    const j = await r.json();
+    if (!Array.isArray(j.iceServers)) throw new Error('Cloudflare TURN: bad response');
+    return j.iceServers;
+  }
+  if (env.METERED_DOMAIN && env.METERED_API_KEY) {
+    const r = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credentials?apiKey=${encodeURIComponent(env.METERED_API_KEY)}`);
+    if (!r.ok) throw new Error('Metered TURN HTTP ' + r.status);
+    const j = await r.json();
+    if (!Array.isArray(j)) throw new Error('Metered TURN: bad response');
+    return j;
+  }
+  if (env.TURN_URLS && env.TURN_USERNAME && env.TURN_CREDENTIAL) {
+    return [{ urls: env.TURN_URLS.split(',').map((u) => u.trim()).filter(Boolean), username: env.TURN_USERNAME, credential: env.TURN_CREDENTIAL }];
+  }
+  return [];
+}
+
+app.get('/ice', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const fresh = iceCache.data && Date.now() - iceCache.at < 30 * 60 * 1000;
+  if (!fresh) {
+    try {
+      const turn = await loadIceServers();
+      const servers = turn.length ? [...STUN_ONLY, ...turn] : STUN_ONLY;
+      iceCache = { at: Date.now(), data: { iceServers: servers, relay: hasTurn(servers) } };
+    } catch (e) {
+      console.error('ICE config error:', e.message);
+      if (!iceCache.data) iceCache = { at: Date.now() - 25 * 60 * 1000, data: { iceServers: STUN_ONLY, relay: false } }; // نعاود بعد 5 دقايق
+    }
+  }
+  res.json(iceCache.data);
+});
 
 // ───────────── كتالوج الألعاب (مصدر واحد للحقيقة) ─────────────
 // ready:false = اللعبة ما زالت قيد التصميم. نبدّلوها true كي نخلصو منها.
@@ -39,7 +94,7 @@ const GAMES = {
   draw: {
     id: 'draw', icon: '🎨', name: 'ارسم وخمّن',
     desc: 'واحد يرسم والباقي يخمّنو الكلمة قبل ما يخلص الوقت.',
-    min: 3, max: 12, ready: true,
+    min: 3, max: 12, ready: false, soon: true,
   },
   quiz: {
     id: 'quiz', icon: '⚡', name: 'تحدي الأسئلة',
@@ -85,10 +140,47 @@ function publicRoom(r) {
 
 function broadcast(r) {
   io.to(r.code).emit('room:update', publicRoom(r));
+  sendChatPolicy(r);
+}
+
+// ───────────── الشات ─────────────
+// كل لعبة تقدر تعرّف chatPolicy(pid) → { send: [قنوات], read: [قنوات], note }.
+// الخادم هو اللي يقرر شكون يكتب وشكون يقرأ (مثلاً: ليلاً الذئاب فقط، والأموات بينهم).
+const CHAT_KEEP = 150;
+const CHAT_HISTORY = 60;
+const CHAT_MAX_LEN = 200;
+
+function chatPolicy(room, pid) {
+  const gs = room.gameState;
+  if (gs && typeof gs.chatPolicy === 'function') {
+    try {
+      const p = gs.chatPolicy(pid);
+      if (p && Array.isArray(p.send) && Array.isArray(p.read)) return p;
+    } catch (e) { console.error('chatPolicy error', e); }
+  }
+  return { send: ['all'], read: ['all'], note: '' };
+}
+
+function sendChatPolicy(room, only) {
+  for (const p of room.players) {
+    if (!p.socketId || (only && p !== only)) continue;
+    const pol = chatPolicy(room, p.id);
+    const key = JSON.stringify(pol);
+    if (!only && p.chatKey === key) continue; // ما نبعثوش إذا ما تبدّلش
+    p.chatKey = key;
+    io.to(p.socketId).emit('chat:policy', pol);
+  }
+}
+
+function cleanChat(raw) {
+  if (typeof raw !== 'string') return null;
+  const t = raw.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e]/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length ? t : null;
 }
 
 function pushGame(room) {
   if (!room.gameState) return;
+  sendChatPolicy(room);
   for (const p of room.players) {
     if (!p.socketId) continue;
     try { io.to(p.socketId).emit('game:state', room.gameState.view(p.id)); }
@@ -166,7 +258,7 @@ io.on('connection', (socket) => {
     if (!id) return ack(cb, { ok: false, error: 'معرّف اللاعب غير صالح، حدّث الصفحة.' });
     leaveCurrent(socket);
     const room = {
-      code: makeCode(), hostId: id, game: null, status: 'lobby', gameState: null,
+      code: makeCode(), hostId: id, game: null, status: 'lobby', gameState: null, chat: [], chatSeq: 0,
       players: [{ id, name: n, socketId: null, connected: true, timer: null }],
     };
     rooms.set(room.code, room);
@@ -269,7 +361,7 @@ io.on('connection', (socket) => {
 
 
   // ───────────── إشارات الصوت (WebRTC) ─────────────
-  socket.on('voice:signal', ({ to, description, candidate } = {}) => {
+  socket.on('voice:signal', ({ to, sid, restart, description, candidate } = {}) => {
     const { room, player } = findPlayerRoom(socket);
     if (!room || typeof to !== 'string') return;
     const target = room.players.find((p) => p.id === to && p.connected && p.socketId);
@@ -278,12 +370,50 @@ io.on('connection', (socket) => {
       && ['offer', 'answer'].includes(description.type)
       ? description : null;
     const safeCandidate = candidate && typeof candidate === 'object' ? candidate : null;
-    if (!safeDescription && !safeCandidate) return;
+    const safeRestart = restart === true;
+    if (!safeDescription && !safeCandidate && !safeRestart) return;
     io.to(target.socketId).emit('voice:signal', {
       from: player.id,
+      sid: typeof sid === 'string' && sid.length <= 64 ? sid : null,
+      restart: safeRestart,
       description: safeDescription,
       candidate: safeCandidate,
     });
+  });
+
+  // مزامنة الشات (عند دخول الغرفة أو رجوع الاتصال): السياسة + آخر الرسائل المسموح لهذا اللاعب بقراءتها
+  socket.on('chat:sync', (_payload, cb) => {
+    const { room, player } = findPlayerRoom(socket);
+    if (!room) return ack(cb, { ok: false });
+    sendChatPolicy(room, player);
+    ack(cb, { ok: true, history: room.chat.filter((m) => chatPolicy(room, player.id).read.includes(m.channel)).slice(-CHAT_HISTORY) });
+  });
+
+  socket.on('chat:send', ({ text, channel } = {}, cb) => {
+    const { room, player } = findPlayerRoom(socket);
+    if (!room) return ack(cb, { ok: false, error: 'ما أنتش في غرفة.' });
+    const pol = chatPolicy(room, player.id);
+    const t = cleanChat(text);
+    if (!t) return ack(cb, { ok: false, error: 'اكتب رسالة.' });
+    if (t.length > CHAT_MAX_LEN) return ack(cb, { ok: false, error: `الرسالة طويلة (الحد ${CHAT_MAX_LEN} حرف).` });
+    let ch = pol.send[0];
+    if (typeof channel === 'string') {
+      if (!pol.send.includes(channel)) return ack(cb, { ok: false, error: pol.note || 'ما تقدرش تكتب في هذي القناة دابا.' });
+      ch = channel;
+    }
+    if (!ch) return ack(cb, { ok: false, error: pol.note || 'ما تقدرش تكتب دابا.' });
+    const now = Date.now();
+    if (player.lastChat && now - player.lastChat < 600) return ack(cb, { ok: false, error: 'براحة شوية 😅' });
+    player.lastChat = now;
+
+    room.chatSeq += 1;
+    const msg = { id: room.chatSeq, ts: now, pid: player.id, name: player.name, text: t, channel: ch };
+    room.chat.push(msg);
+    if (room.chat.length > CHAT_KEEP) room.chat.splice(0, room.chat.length - CHAT_KEEP);
+    for (const p of room.players) {
+      if (p.socketId && chatPolicy(room, p.id).read.includes(ch)) io.to(p.socketId).emit('chat:message', msg);
+    }
+    ack(cb, { ok: true });
   });
 
   socket.on('room:leave', (_payload, cb) => {

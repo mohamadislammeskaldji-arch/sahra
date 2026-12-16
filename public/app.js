@@ -52,10 +52,14 @@
 
   // مدخل للألعاب (كل لعبة في public/games/<id>.js تسجّل روحها هنا)
   let activeGame = null;
+  const roomHooks = [];
   window.Sahra = {
-    el, toast, games: {},
+    el, toast, games: {}, socket, playerId,
+    getRoom: () => room,
+    onRoom: (fn) => roomHooks.push(fn), // fn(room|null): دخول الغرفة (ولو إعادة اتصال) أو الخروج منها
     send: (action, data, cb) => socket.emit('game:action', { action, data }, cb),
   };
+  const fireRoom = (r) => roomHooks.forEach((fn) => { try { fn(r); } catch (e) { console.error(e); } });
   function stopGameUI() {
     if (activeGame && window.Sahra.games[activeGame]) window.Sahra.games[activeGame].cleanup();
     activeGame = null;
@@ -144,12 +148,14 @@
     show('viewRoom');
     renderRoom();
     syncVoicePeers();
+    fireRoom(r);
   }
 
   function leaveRoomLocal() {
     stopVoice();
     stopGameUI();
     room = null;
+    fireRoom(null);
     store.del('sahra.room');
     history.replaceState(null, '', location.pathname);
     show('viewHome');
@@ -162,38 +168,126 @@
     stream: null,
     peers: new Map(),
     volumes: new Map(),
+    sid: Math.random().toString(36).slice(2) + Date.now().toString(36), // معرّف هذه الجلسة (يتبدّل مع كل تحديث للصفحة)
+    needsUnlock: false,
   };
+  window.__voice = voice; // للتشخيص والاختبارات
   const voiceDock = $('voiceDock');
   const voiceToggle = $('voiceToggle');
   const voiceStatus = $('voiceStatus');
   const voicePlayers = $('voicePlayers');
+  const voiceHint = $('voiceHint');
+  const qs = new URLSearchParams(location.search);
+  // ?relay=1 يجبر الصوت يمشي عبر TURN (للتشخيص)
+  const forceRelay = qs.get('relay') === '1';
+
   const rtcConfig = {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+    iceCandidatePoolSize: 2,
+    ...(forceRelay ? { iceTransportPolicy: 'relay' } : {}),
   };
+  const iceInfo = { relay: false, loadedAt: 0 };
+  let icePromise = null;
+
+  // نجيبو STUN/TURN من الخادم (فيه كلمات سر مؤقتة)، ونجدّدوها كل 20 دقيقة
+  function loadIce(force) {
+    if (!force && icePromise && Date.now() - iceInfo.loadedAt < 20 * 60 * 1000) return icePromise;
+    icePromise = fetch('/ice', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (Array.isArray(j.iceServers) && j.iceServers.length) {
+          rtcConfig.iceServers = j.iceServers;
+          iceInfo.relay = !!j.relay;
+        }
+        iceInfo.loadedAt = Date.now();
+        // الاتصالات الجديدة تاخذ الإعداد الجديد، والقديمة تتجدّد كلمة سرها
+        for (const peer of voice.peers.values()) { try { peer.pc.setConfiguration(rtcConfig); } catch {} }
+      })
+      .catch(() => { iceInfo.loadedAt = Date.now() - 15 * 60 * 1000; }); // نعاود بعد 5 دقايق
+    return icePromise;
+  }
+  setInterval(() => { if (voice.peers.size) loadIce(true); }, 20 * 60 * 1000);
 
   function voiceSignal(to, data) {
-    socket.emit('voice:signal', { to, ...data });
+    socket.emit('voice:signal', { to, sid: voice.sid, ...data });
   }
 
   function closePeer(id) {
     const peer = voice.peers.get(id);
     if (!peer) return;
+    clearTimeout(peer.slowTimer);
+    clearTimeout(peer.disconnectTimer);
     try { peer.pc.close(); } catch {}
-    if (peer.audio) peer.audio.remove();
+    if (peer.audio) { peer.audio.srcObject = null; peer.audio.remove(); }
     voice.peers.delete(id);
   }
 
+  function playAudio(audio) {
+    const p = audio.play();
+    if (p && p.catch) p.catch(() => { voice.needsUnlock = true; renderVoicePlayers(); });
+  }
+
+  // الموبايل يمنع التشغيل التلقائي: أول لمسة في أي مكان تفتح الصوت
+  function unlockAudio() {
+    for (const peer of voice.peers.values()) {
+      if (peer.audio.srcObject && peer.audio.paused) playAudio(peer.audio);
+    }
+    if (voice.needsUnlock) { voice.needsUnlock = false; renderVoicePlayers(); }
+  }
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(ev, unlockAudio, { passive: true });
+
+  // هل الصوت يمشي مباشرة ولا عبر TURN؟
+  async function detectPath(peer) {
+    try {
+      const stats = await peer.pc.getStats();
+      let pair = null;
+      stats.forEach((r) => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = stats.get(r.selectedCandidatePairId); });
+      if (!pair) stats.forEach((r) => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = r; });
+      if (!pair) return;
+      const local = stats.get(pair.localCandidateId);
+      const remote = stats.get(pair.remoteCandidateId);
+      const types = [local && local.candidateType, remote && remote.candidateType];
+      peer.path = types.includes('relay') ? 'relay' : 'direct';
+      renderVoicePlayers();
+    } catch {}
+  }
+
+  function restartPeerIce(id, peer) {
+    peer.retries = (peer.retries || 0) + 1;
+    if (peer.retries > 3) return;
+    if (peer.offerer) {
+      peer.iceRestart = true;
+      try { peer.pc.restartIce(); } catch { peer.pc.onnegotiationneeded && peer.pc.onnegotiationneeded(); }
+    } else {
+      voiceSignal(id, { restart: true });
+    }
+  }
+
+  // نحط مايكنا على قناة الصوت (إذا كانت موجودة)
+  function attachLocalTrack(peer) {
+    if (!peer.transceiver || !voice.stream) return;
+    const track = voice.stream.getAudioTracks()[0];
+    if (track) peer.transceiver.sender.replaceTrack(track).catch(() => {});
+  }
+
   function ensurePeer(id) {
-    if (!id || id === playerId || voice.peers.has(id)) return voice.peers.get(id);
+    if (!id || id === playerId) return null;
+    if (voice.peers.has(id)) return voice.peers.get(id);
     const pc = new RTCPeerConnection(rtcConfig);
-    const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
+    const offerer = playerId < id;
+    // المُنشئ فقط ينشئ قناة الصوت. المجيب ياخذ القناة اللي في العرض (وإلا يبقى مايكه ما يخرجش).
+    const transceiver = offerer ? pc.addTransceiver('audio', { direction: 'sendrecv' }) : null;
     const audio = document.createElement('audio');
     audio.autoplay = true;
-    audio.playsInline = true;
+    audio.setAttribute('playsinline', '');
     audio.dataset.playerId = id;
     audio.volume = voice.volumes.has(id) ? voice.volumes.get(id) : 1;
     document.body.append(audio);
-    const peer = { pc, transceiver, audio, pendingCandidates: [] };
+    // طرف واحد فقط ينشئ العرض (مقارنة نصية ثابتة على كل الأجهزة، مو localeCompare)
+    const peer = {
+      pc, transceiver, audio, pendingCandidates: [], remoteSid: null,
+      offerer, path: null, slow: false, retries: 0, iceRestart: false,
+    };
     voice.peers.set(id, peer);
 
     pc.onicecandidate = (event) => {
@@ -201,43 +295,79 @@
     };
     pc.ontrack = (event) => {
       audio.srcObject = event.streams[0] || new MediaStream([event.track]);
-      audio.play().catch(() => {});
+      playAudio(audio);
       renderVoicePlayers();
     };
-    pc.onconnectionstatechange = () => {
-      renderVoicePlayers();
-      if (pc.connectionState === 'failed') {
-        try { pc.restartIce(); } catch {}
+    pc.onnegotiationneeded = async () => {
+      if (!peer.offerer || pc.signalingState !== 'stable') return;
+      try {
+        const offer = await pc.createOffer(peer.iceRestart ? { iceRestart: true } : undefined);
+        peer.iceRestart = false;
+        if (pc.signalingState !== 'stable') return;
+        await pc.setLocalDescription(offer);
+        voiceSignal(id, { description: pc.localDescription });
+      } catch (err) {
+        console.warn('Voice offer failed:', err);
       }
     };
+    const onState = () => {
+      renderVoicePlayers();
+      const cs = pc.connectionState;
+      const is = pc.iceConnectionState;
+      if (cs === 'connected') {
+        clearTimeout(peer.slowTimer);
+        clearTimeout(peer.disconnectTimer);
+        peer.slow = false;
+        peer.retries = 0;
+        detectPath(peer);
+      } else if (cs === 'failed' || is === 'failed') {
+        restartPeerIce(id, peer);
+      } else if (cs === 'disconnected' || is === 'disconnected') {
+        clearTimeout(peer.disconnectTimer);
+        peer.disconnectTimer = setTimeout(() => {
+          if (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected') restartPeerIce(id, peer);
+        }, 4000);
+      }
+    };
+    pc.onconnectionstatechange = onState;
+    pc.oniceconnectionstatechange = onState;
+    // إذا ما اتّصلش في 12 ثانية نقولو للاعب السبب المحتمل
+    peer.slowTimer = setTimeout(() => {
+      if (pc.connectionState !== 'connected') { peer.slow = true; renderVoicePlayers(); }
+    }, 12000);
 
-    if (voice.stream) {
-      const track = voice.stream.getAudioTracks()[0];
-      if (track) transceiver.sender.replaceTrack(track).catch(() => {});
-    }
-
-    // طرف واحد فقط ينشئ العرض لتفادي إنشاء اتصالين بين نفس اللاعبين.
-    if (playerId.localeCompare(id) < 0) {
-      pc.createOffer()
-        .then((offer) => pc.setLocalDescription(offer))
-        .then(() => voiceSignal(id, { description: pc.localDescription }))
-        .catch((err) => console.warn('Voice offer failed:', err));
-    }
+    attachLocalTrack(peer);
     return peer;
   }
 
   async function handleVoiceSignal(message) {
-    const { from, description, candidate } = message || {};
+    const { from, sid, restart, description, candidate } = message || {};
     if (!room || !room.players.some((p) => p.id === from && p.connected)) return;
-    const peer = ensurePeer(from);
+    let peer = voice.peers.get(from);
+    // اللاعب الآخر حدّث صفحته (جلسة جديدة): نبدّلو الاتصال القديم
+    if (peer && sid && peer.remoteSid && peer.remoteSid !== sid) { closePeer(from); peer = null; }
+    if (!peer) peer = ensurePeer(from);
     if (!peer) return;
+    if (sid) peer.remoteSid = sid;
     try {
+      if (restart) {
+        if (peer.offerer) restartPeerIce(from, peer);
+        return;
+      }
       if (description) {
         await peer.pc.setRemoteDescription(description);
         for (const item of peer.pendingCandidates.splice(0)) {
           try { await peer.pc.addIceCandidate(item); } catch {}
         }
         if (description.type === 'offer') {
+          if (!peer.transceiver) {
+            const tr = peer.pc.getTransceivers().find((x) => x.mid !== null && x.receiver.track && x.receiver.track.kind === 'audio');
+            if (tr) {
+              tr.direction = 'sendrecv';
+              peer.transceiver = tr;
+              attachLocalTrack(peer);
+            }
+          }
           const answer = await peer.pc.createAnswer();
           await peer.pc.setLocalDescription(answer);
           voiceSignal(from, { description: peer.pc.localDescription });
@@ -252,27 +382,46 @@
     }
   }
 
-  function syncVoicePeers() {
+  let syncing = false;
+  let syncAgain = false;
+  async function syncVoicePeers() {
     if (!room) return;
-    const active = new Set(room.players.filter((p) => p.connected && p.id !== playerId).map((p) => p.id));
-    for (const id of [...voice.peers.keys()]) if (!active.has(id)) closePeer(id);
-    for (const id of active) ensurePeer(id);
-    voiceDock.hidden = false;
-    renderVoicePlayers();
+    if (syncing) { syncAgain = true; return; } // تحديث وصل أثناء الانتظار: نعاودو بعد
+    syncing = true;
+    try {
+      do {
+        syncAgain = false;
+        await loadIce(); // لازم TURN يكون جاهز قبل ما ننشئو الاتصالات
+        if (!room) break;
+        const active = new Set(room.players.filter((p) => p.connected && p.id !== playerId).map((p) => p.id));
+        for (const id of [...voice.peers.keys()]) if (!active.has(id)) closePeer(id);
+        for (const id of active) ensurePeer(id);
+        voiceDock.hidden = false;
+        renderVoicePlayers();
+      } while (syncAgain);
+    } finally { syncing = false; }
+  }
+
+  function peerStatus(p, peer) {
+    if (!p.connected) return 'غير متصل';
+    if (!peer) return 'يتصل…';
+    const cs = peer.pc.connectionState;
+    if (cs === 'connected') return peer.path === 'relay' ? 'متصل صوتياً (عبر TURN)' : peer.path === 'direct' ? 'متصل صوتياً (مباشر)' : 'متصل صوتياً';
+    if (cs === 'failed') return 'تعذر الاتصال';
+    if (peer.slow) return 'الاتصال بطيء…';
+    return 'يتصل…';
   }
 
   function renderVoicePlayers() {
     if (!voicePlayers || !room) return;
     const others = room.players.filter((p) => p.id !== playerId);
+    let trouble = false;
     voicePlayers.replaceChildren(...others.map((p) => {
       const peer = voice.peers.get(p.id);
-      const state = peer ? peer.pc.connectionState : 'connecting';
-      const status = !p.connected ? 'غير متصل' :
-        state === 'connected' ? 'متصل صوتياً' :
-        state === 'failed' ? 'تعذر الاتصال' : 'يتصل…';
+      if (p.connected && peer && (peer.slow || peer.pc.connectionState === 'failed')) trouble = true;
       const row = el('div', { class: 'voice-player' },
         el('span', { class: 'voice-player-name', text: p.name }),
-        el('span', { class: 'voice-player-state', text: status }),
+        el('span', { class: 'voice-player-state', text: peerStatus(p, peer) }),
       );
       if (peer) {
         const volume = el('input', {
@@ -289,6 +438,15 @@
       }
       return row;
     }));
+
+    if (voiceHint) {
+      let msg = '';
+      if (voice.needsUnlock) msg = '🔊 اضغط في أي مكان باش يتفعّل الصوت على تيليفونك.';
+      else if (trouble && !iceInfo.relay) msg = '⚠️ الاتصال الصوتي تعثّر. بين الكمبيوتر والتيليفون (داتا الموبايل) يلزم خادم TURN، وما هوش مفعّل في هذا الموقع.';
+      else if (trouble) msg = '⚠️ الاتصال الصوتي تعثّر. جرّبو تحدّثو الصفحة، وتأكدو أن شبكة التيليفون ما تحجبش WebRTC.';
+      voiceHint.textContent = msg;
+      voiceHint.hidden = !msg;
+    }
   }
 
   async function startVoice() {
@@ -302,10 +460,10 @@
         video: false,
       });
       voice.enabled = true;
-      for (const [id, peer] of voice.peers) {
-        const track = voice.stream.getAudioTracks()[0];
-        await peer.transceiver.sender.replaceTrack(track);
+      for (const peer of voice.peers.values()) {
+        if (peer.transceiver) await peer.transceiver.sender.replaceTrack(voice.stream.getAudioTracks()[0]);
       }
+      unlockAudio(); // ضغطة الزر لمسة حقيقية: نفتحو بيها صوت الباقي
       voiceToggle.textContent = 'كتم المايك';
       voiceToggle.classList.add('is-on');
       voiceToggle.classList.remove('is-muted');
@@ -336,6 +494,7 @@
     if (voice.stream) voice.stream.getTracks().forEach((track) => track.stop());
     voice.stream = null;
     voice.enabled = false;
+    voice.needsUnlock = false;
     for (const id of [...voice.peers.keys()]) closePeer(id);
     voiceDock.hidden = true;
     voiceToggle.textContent = 'تشغيل المايك';
@@ -343,6 +502,7 @@
     voiceStatus.textContent = 'الميكروفون متوقف';
     voiceStatus.classList.remove('is-on', 'is-muted');
     voicePlayers.replaceChildren();
+    if (voiceHint) voiceHint.hidden = true;
   }
 
   voiceToggle.addEventListener('click', () => {
@@ -350,6 +510,8 @@
     else toggleVoiceMute();
   });
   socket.on('voice:signal', handleVoiceSignal);
+  // لو رجع الاتصال بالخادم (مثلاً الموبايل نعس ثم فاق) نعيدو بناء الاتصالات
+  socket.on('connect', () => { for (const id of [...voice.peers.keys()]) closePeer(id); });
 
   // ───────── الأحداث من الخادم ─────────
   socket.on('catalog', (list) => { catalog = list; renderHomeCatalog(); if (room) renderRoom(); });

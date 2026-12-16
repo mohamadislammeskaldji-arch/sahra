@@ -54,9 +54,11 @@ function connect(port) {
   r = await call(a, 'room:selectGame', { game: 'nope' });
   assert(!r.ok, 'unknown game rejected');
 
-  // اللعبة غير جاهزة بعد → لازم يرفض بصدق
+  // بدون لعبة مختارة لا يبدأ، وغير صاحب الغرفة ما يبدأش
+  await call(a, 'room:selectGame', { game: null });
   r = await call(a, 'room:start', {});
-  assert(!r.ok && /قيد التصميم/.test(r.error), 'unready game cannot start');
+  assert(!r.ok && /اختار لعبة/.test(r.error), 'cannot start without a game');
+  await call(a, 'room:selectGame', { game: 'uno' });
   r = await call(b, 'room:start', {});
   assert(!r.ok, 'non-host cannot start');
 

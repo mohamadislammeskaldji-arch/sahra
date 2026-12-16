@@ -98,17 +98,38 @@
     <div class="voice-head">
       <strong>🎙️ صوت الغرفة</strong>
       <button id="voiceToggle" class="btn primary voice-toggle" type="button">تشغيل المايك</button>
+      <button id="voiceClose" class="sheet-close" type="button" aria-label="سكّر">✕</button>
     </div>
     <p id="voiceStatus" class="voice-status">الميكروفون متوقف</p>
+    <p id="voiceHint" class="voice-hint" role="status" hidden></p>
     <div id="voicePlayers" class="voice-players"></div>
   </aside>
+  <section id="chatSheet" class="chat-sheet" hidden aria-label="الشات">
+    <header class="sheet-head">
+      <strong>💬 الشات</strong>
+      <button id="chatClose" class="sheet-close" type="button" aria-label="سكّر">✕</button>
+    </header>
+    <div id="chatList" class="chat-list" aria-live="polite"></div>
+    <p id="chatNote" class="chat-note" hidden></p>
+    <form id="chatForm" class="chat-form" autocomplete="off">
+      <input id="chatInput" type="text" maxlength="200" placeholder="اكتب رسالة…" enterkeyhint="send" aria-label="رسالة">
+      <button class="btn primary" type="submit">ابعث</button>
+    </form>
+  </section>
+
+  <nav id="dockBar" class="dock-bar" hidden aria-label="أدوات الغرفة">
+    <button id="dockMic" class="dock-btn" type="button"><span class="di">🎙️</span><span class="dl">شغّل المايك</span></button>
+    <button id="dockVoice" class="dock-btn" type="button"><span class="di">👥</span><span class="dl">الصوت</span><i class="dock-dot" hidden></i></button>
+    <button id="dockChat" class="dock-btn" type="button"><span class="di">💬</span><span class="dl">شات</span><b class="dock-badge" hidden>0</b></button>
+  </nav>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
+  <script src="chat.js"></script>
   <script src="games/barra.js"></script>
   <script src="games/werewolf.js"></script>
   <script src="games/uno.js"></script>
-  <script src="games/draw.js"></script>
 </body>
 </html>

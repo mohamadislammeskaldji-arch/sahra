@@ -631,9 +631,27 @@ function create(ctx) {
     return v;
   }
 
+  // الشات: ليلاً الذئاب فقط يتكلمو بينهم، والأموات عندهم قناتهم (ما يكلموش الأحياء)
+  function chatPolicy(pid) {
+    const open = { send: ['all'], read: ['all'], note: '' };
+    if (!s || !s.players.includes(pid)) return open;
+    if (s.phase === 'setup' || s.phase === 'deal') return open;
+    if (s.phase === 'over') return { send: ['all'], read: ['all', 'wolves', 'dead'], note: '' };
+    const alive = s.alive.has(pid);
+    if (!alive) return { send: ['dead'], read: ['all', 'wolves', 'dead'], note: '💀 أنت ميت: تتكلم مع الأموات برك' };
+    const wolf = s.roles[pid] === 'wolf';
+    const read = wolf ? ['all', 'wolves'] : ['all'];
+    if (s.phase === 'night') {
+      return wolf
+        ? { send: ['wolves'], read, note: '🐺 شات الذئاب (الباقي ما يشوفوش)' }
+        : { send: [], read, note: '🌙 الليل: القرية نايمة، ما تقدرش تكتب' };
+    }
+    return { send: ['all'], read, note: '' };
+  }
+
   function destroy() { clearTimeout(timer); timer = null; s = null; }
 
-  return { start: startSetup, handle, view, onPlayerRemoved, onConnectionChange, destroy };
+  return { start: startSetup, handle, view, onPlayerRemoved, onConnectionChange, destroy, chatPolicy };
 }
 
 module.exports = { create, MIN_PLAYERS, defaultConfig, configError };
