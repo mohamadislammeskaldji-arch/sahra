@@ -1,0 +1,18 @@
+{
+  "name": "sahra",
+  "version": "0.1.0",
+  "description": "سهرة — منصة ألعاب جماعية أونلاين بالعربية",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/rooms.test.js && node test/barra.test.js && node test/werewolf.test.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.7.5"
+  }
+}
