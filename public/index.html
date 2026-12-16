@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f0b1f">
+  <title>سهرة — ألعاب مع الصحاب</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8C%99%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="stars" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="/" aria-label="سهرة">
+      <span class="moon">🌙</span><span>سهرة</span>
+    </a>
+    <div id="me" class="me" hidden>
+      <span id="meName"></span>
+      <button id="changeName" class="link" type="button">غيّر الاسم</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1) الاسم -->
+    <section id="viewName" class="view">
+      <div class="hero">
+        <h1>سهرة <em>مع الصحاب</em></h1>
+        <p>ألعاب جماعية أونلاين. بلا تسجيل، بلا حساب، برك اسمك وتبدا.</p>
+      </div>
+      <form id="nameForm" class="card narrow" autocomplete="off">
+        <label for="nameInput">شنو اسمك؟</label>
+        <input id="nameInput" type="text" maxlength="16" placeholder="مثلاً: أمين" required>
+        <button class="btn primary" type="submit">يلا ندخل</button>
+        <p id="nameErr" class="err" role="alert"></p>
+      </form>
+    </section>
+
+    <!-- 2) الرئيسية -->
+    <section id="viewHome" class="view" hidden>
+      <div class="actions">
+        <div class="card">
+          <h2>اعمل غرفة</h2>
+          <p class="muted">ديما تعمل غرفة، تعطي الكود للصحاب، وتختارو اللعبة.</p>
+          <button id="createBtn" class="btn primary" type="button">غرفة جديدة</button>
+        </div>
+        <form id="joinForm" class="card" autocomplete="off">
+          <h2>ادخل بكود</h2>
+          <p class="muted">صاحبك عطاك كود؟ حطه هنا.</p>
+          <input id="codeInput" class="code-input" type="text" maxlength="5" placeholder="ABCDE" inputmode="latin" autocapitalize="characters" spellcheck="false" required>
+          <button class="btn" type="submit">ادخل</button>
+        </form>
+      </div>
+      <p id="homeErr" class="err center" role="alert"></p>
+
+      <h2 class="section-title">الألعاب</h2>
+      <div id="catalogHome" class="games"></div>
+    </section>
+
+    <!-- 3) الغرفة -->
+    <section id="viewRoom" class="view" hidden>
+      <div class="room-head card">
+        <div>
+          <span class="muted small">كود الغرفة</span>
+          <div id="roomCode" class="room-code" dir="ltr"></div>
+        </div>
+        <div class="room-btns">
+          <button id="copyLink" class="btn" type="button">📋 انسخ الرابط</button>
+          <button id="leaveBtn" class="btn ghost" type="button">اخرج</button>
+        </div>
+      </div>
+
+      <div class="room-grid">
+        <div class="card">
+          <h2>اللاعبين <span id="playerCount" class="pill"></span></h2>
+          <ul id="players" class="players"></ul>
+        </div>
+        <div class="card">
+          <h2>اللعبة</h2>
+          <p id="gameHint" class="muted"></p>
+          <div id="catalogRoom" class="games compact"></div>
+          <p id="startErr" class="err" role="alert"></p>
+          <button id="startBtn" class="btn primary big" type="button" hidden>ابدأ اللعبة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4) اللعبة (كل لعبة ترسم نفسها هنا) -->
+    <section id="viewGame" class="view" hidden>
+      <div id="gameRoot" class="game-root"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+  <script src="games/barra.js"></script>
+  <script src="games/werewolf.js"></script>
+</body>
+</html>
