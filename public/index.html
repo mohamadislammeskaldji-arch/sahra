@@ -94,11 +94,20 @@
     </section>
   </main>
 
+  <aside id="voiceDock" class="voice-dock" hidden aria-label="الصوت">
+    <div class="voice-head">
+      <strong>🎙️ صوت الغرفة</strong>
+      <button id="voiceToggle" class="btn primary voice-toggle" type="button">تشغيل المايك</button>
+    </div>
+    <p id="voiceStatus" class="voice-status">الميكروفون متوقف</p>
+    <div id="voicePlayers" class="voice-players"></div>
+  </aside>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="app.js"></script>
   <script src="games/barra.js"></script>
   <script src="games/werewolf.js"></script>
+  <script src="games/uno.js"></script>
 </body>
 </html>

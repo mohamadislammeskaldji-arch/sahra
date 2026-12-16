@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const IMPL = {
   barra: require('./games/barra'),
   werewolf: require('./games/werewolf'),
+  uno: require('./games/uno'),
 };
 
 const app = express();
@@ -31,8 +32,8 @@ const GAMES = {
   },
   uno: {
     id: 'uno', icon: '🃏', name: 'أونو',
-    desc: 'الكارطة الكلاسيكية. +4 و عكس الاتجاه و قول «أونو!» في وقتها.',
-    min: 2, max: 10, ready: false,
+    desc: 'أونو بالقواعد الأصلية: ألوان وأرقام وأوراق خاصة وتحدّي +4.',
+    min: 2, max: 10, ready: true,
   },
   draw: {
     id: 'draw', icon: '🎨', name: 'ارسم وخمّن',
@@ -263,6 +264,25 @@ io.on('connection', (socket) => {
     try { result = room.gameState.handle(socket.data.playerId, action, data); }
     catch (e) { console.error('game error', e); result = { ok: false, error: 'صرات مشكلة في اللعبة.' }; }
     ack(cb, result);
+  });
+
+
+  // ───────────── إشارات الصوت (WebRTC) ─────────────
+  socket.on('voice:signal', ({ to, description, candidate } = {}) => {
+    const { room, player } = findPlayerRoom(socket);
+    if (!room || typeof to !== 'string') return;
+    const target = room.players.find((p) => p.id === to && p.connected && p.socketId);
+    if (!target || target.id === player.id) return;
+    const safeDescription = description && typeof description === 'object'
+      && ['offer', 'answer'].includes(description.type)
+      ? description : null;
+    const safeCandidate = candidate && typeof candidate === 'object' ? candidate : null;
+    if (!safeDescription && !safeCandidate) return;
+    io.to(target.socketId).emit('voice:signal', {
+      from: player.id,
+      description: safeDescription,
+      candidate: safeCandidate,
+    });
   });
 
   socket.on('room:leave', (_payload, cb) => {

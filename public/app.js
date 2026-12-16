@@ -143,15 +143,213 @@
     history.replaceState(null, '', '?room=' + r.code);
     show('viewRoom');
     renderRoom();
+    syncVoicePeers();
   }
 
   function leaveRoomLocal() {
+    stopVoice();
     stopGameUI();
     room = null;
     store.del('sahra.room');
     history.replaceState(null, '', location.pathname);
     show('viewHome');
   }
+
+
+  // ───────────── صوت الغرفة عبر WebRTC ─────────────
+  const voice = {
+    enabled: false,
+    stream: null,
+    peers: new Map(),
+    volumes: new Map(),
+  };
+  const voiceDock = $('voiceDock');
+  const voiceToggle = $('voiceToggle');
+  const voiceStatus = $('voiceStatus');
+  const voicePlayers = $('voicePlayers');
+  const rtcConfig = {
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+  };
+
+  function voiceSignal(to, data) {
+    socket.emit('voice:signal', { to, ...data });
+  }
+
+  function closePeer(id) {
+    const peer = voice.peers.get(id);
+    if (!peer) return;
+    try { peer.pc.close(); } catch {}
+    if (peer.audio) peer.audio.remove();
+    voice.peers.delete(id);
+  }
+
+  function ensurePeer(id) {
+    if (!id || id === playerId || voice.peers.has(id)) return voice.peers.get(id);
+    const pc = new RTCPeerConnection(rtcConfig);
+    const transceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
+    const audio = document.createElement('audio');
+    audio.autoplay = true;
+    audio.playsInline = true;
+    audio.dataset.playerId = id;
+    audio.volume = voice.volumes.has(id) ? voice.volumes.get(id) : 1;
+    document.body.append(audio);
+    const peer = { pc, transceiver, audio, pendingCandidates: [] };
+    voice.peers.set(id, peer);
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) voiceSignal(id, { candidate: event.candidate });
+    };
+    pc.ontrack = (event) => {
+      audio.srcObject = event.streams[0] || new MediaStream([event.track]);
+      audio.play().catch(() => {});
+      renderVoicePlayers();
+    };
+    pc.onconnectionstatechange = () => {
+      renderVoicePlayers();
+      if (pc.connectionState === 'failed') {
+        try { pc.restartIce(); } catch {}
+      }
+    };
+
+    if (voice.stream) {
+      const track = voice.stream.getAudioTracks()[0];
+      if (track) transceiver.sender.replaceTrack(track).catch(() => {});
+    }
+
+    // طرف واحد فقط ينشئ العرض لتفادي إنشاء اتصالين بين نفس اللاعبين.
+    if (playerId.localeCompare(id) < 0) {
+      pc.createOffer()
+        .then((offer) => pc.setLocalDescription(offer))
+        .then(() => voiceSignal(id, { description: pc.localDescription }))
+        .catch((err) => console.warn('Voice offer failed:', err));
+    }
+    return peer;
+  }
+
+  async function handleVoiceSignal(message) {
+    const { from, description, candidate } = message || {};
+    if (!room || !room.players.some((p) => p.id === from && p.connected)) return;
+    const peer = ensurePeer(from);
+    if (!peer) return;
+    try {
+      if (description) {
+        await peer.pc.setRemoteDescription(description);
+        for (const item of peer.pendingCandidates.splice(0)) {
+          try { await peer.pc.addIceCandidate(item); } catch {}
+        }
+        if (description.type === 'offer') {
+          const answer = await peer.pc.createAnswer();
+          await peer.pc.setLocalDescription(answer);
+          voiceSignal(from, { description: peer.pc.localDescription });
+        }
+      }
+      if (candidate) {
+        if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(candidate);
+        else peer.pendingCandidates.push(candidate);
+      }
+    } catch (err) {
+      console.warn('Voice signaling failed:', err);
+    }
+  }
+
+  function syncVoicePeers() {
+    if (!room) return;
+    const active = new Set(room.players.filter((p) => p.connected && p.id !== playerId).map((p) => p.id));
+    for (const id of [...voice.peers.keys()]) if (!active.has(id)) closePeer(id);
+    for (const id of active) ensurePeer(id);
+    voiceDock.hidden = false;
+    renderVoicePlayers();
+  }
+
+  function renderVoicePlayers() {
+    if (!voicePlayers || !room) return;
+    const others = room.players.filter((p) => p.id !== playerId);
+    voicePlayers.replaceChildren(...others.map((p) => {
+      const peer = voice.peers.get(p.id);
+      const state = peer ? peer.pc.connectionState : 'connecting';
+      const status = !p.connected ? 'غير متصل' :
+        state === 'connected' ? 'متصل صوتياً' :
+        state === 'failed' ? 'تعذر الاتصال' : 'يتصل…';
+      const row = el('div', { class: 'voice-player' },
+        el('span', { class: 'voice-player-name', text: p.name }),
+        el('span', { class: 'voice-player-state', text: status }),
+      );
+      if (peer) {
+        const volume = el('input', {
+          class: 'voice-volume', type: 'range', min: '0', max: '1', step: '0.05',
+          value: String(voice.volumes.has(p.id) ? voice.volumes.get(p.id) : 1),
+          'aria-label': `صوت ${p.name}`,
+        });
+        volume.addEventListener('input', () => {
+          const value = Number(volume.value);
+          voice.volumes.set(p.id, value);
+          peer.audio.volume = value;
+        });
+        row.append(volume);
+      }
+      return row;
+    }));
+  }
+
+  async function startVoice() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('الصوت يحتاج HTTPS أو localhost ومتصفح يدعم WebRTC.');
+      return;
+    }
+    try {
+      voice.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+      });
+      voice.enabled = true;
+      for (const [id, peer] of voice.peers) {
+        const track = voice.stream.getAudioTracks()[0];
+        await peer.transceiver.sender.replaceTrack(track);
+      }
+      voiceToggle.textContent = 'كتم المايك';
+      voiceToggle.classList.add('is-on');
+      voiceToggle.classList.remove('is-muted');
+      voiceStatus.textContent = 'الميكروفون يعمل';
+      voiceStatus.classList.add('is-on');
+      voiceStatus.classList.remove('is-muted');
+      renderVoicePlayers();
+    } catch (err) {
+      toast(err.name === 'NotAllowedError'
+        ? 'لازم تسمح للموقع باستعمال الميكروفون.'
+        : 'ما قدرناش نشغلو الميكروفون.');
+    }
+  }
+
+  function toggleVoiceMute() {
+    if (!voice.stream) return;
+    voice.enabled = !voice.enabled;
+    voice.stream.getAudioTracks().forEach((track) => { track.enabled = voice.enabled; });
+    voiceToggle.textContent = voice.enabled ? 'كتم المايك' : 'فك كتم المايك';
+    voiceToggle.classList.toggle('is-on', voice.enabled);
+    voiceToggle.classList.toggle('is-muted', !voice.enabled);
+    voiceStatus.textContent = voice.enabled ? 'الميكروفون يعمل' : 'الميكروفون مكتوم';
+    voiceStatus.classList.toggle('is-on', voice.enabled);
+    voiceStatus.classList.toggle('is-muted', !voice.enabled);
+  }
+
+  function stopVoice() {
+    if (voice.stream) voice.stream.getTracks().forEach((track) => track.stop());
+    voice.stream = null;
+    voice.enabled = false;
+    for (const id of [...voice.peers.keys()]) closePeer(id);
+    voiceDock.hidden = true;
+    voiceToggle.textContent = 'تشغيل المايك';
+    voiceToggle.classList.remove('is-on', 'is-muted');
+    voiceStatus.textContent = 'الميكروفون متوقف';
+    voiceStatus.classList.remove('is-on', 'is-muted');
+    voicePlayers.replaceChildren();
+  }
+
+  voiceToggle.addEventListener('click', () => {
+    if (!voice.stream) startVoice();
+    else toggleVoiceMute();
+  });
+  socket.on('voice:signal', handleVoiceSignal);
 
   // ───────── الأحداث من الخادم ─────────
   socket.on('catalog', (list) => { catalog = list; renderHomeCatalog(); if (room) renderRoom(); });
@@ -160,6 +358,7 @@
     room = r;
     if (currentView === 'viewGame' && r.status !== 'playing') { stopGameUI(); show('viewRoom'); }
     renderRoom();
+    syncVoicePeers();
   });
 
   socket.on('game:state', (state) => {
@@ -183,6 +382,10 @@
   });
 
   // إعادة الاتصال التلقائي (تحديث الصفحة أو انقطاع النت)
+  socket.on('disconnect', () => {
+    for (const id of [...voice.peers.keys()]) closePeer(id);
+  });
+
   socket.on('connect', () => {
     const urlCode = new URLSearchParams(location.search).get('room');
     const code = (room && room.code) || urlCode || store.get('sahra.room');
