@@ -1,0 +1,75 @@
+/* ───────── تحدي الأسئلة ───────── */
+.qtimer { height: 8px; border-radius: 99px; background: #ffffff14; overflow: hidden; margin: -4px 0 2px; }
+.qtimer-bar { height: 100%; width: 100%; background: linear-gradient(90deg, var(--amber), #ffd27a); border-radius: 99px; transition: width .12s linear; }
+
+.qcard { text-align: center; padding: 26px 20px; }
+.qtext { font-size: clamp(1.25rem, 5.2vw, 1.6rem); font-weight: 900; line-height: 1.6; }
+
+.qopts { display: grid; gap: 10px; }
+.qopt {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: start;
+  font: inherit; font-weight: 800; font-size: 1.1rem; color: var(--text);
+  background: linear-gradient(180deg, var(--card-hi), var(--card));
+  border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px;
+  cursor: pointer; transition: border-color .12s, transform .12s, background .15s;
+}
+.qopt:not(:disabled):hover { border-color: var(--violet); transform: translateY(-1px); }
+.qopt:not(:disabled):active { transform: translateY(0); }
+.qopt:disabled { cursor: default; }
+.qopt .qlet {
+  flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+  background: var(--bg2); border: 1px solid var(--line); color: var(--amber); font-weight: 900;
+  position: relative; z-index: 1;
+}
+.qopt .qtxt { flex: 1; min-width: 0; overflow-wrap: anywhere; position: relative; z-index: 1; }
+.qopt .chk { color: var(--amber); font-size: 1.2rem; position: relative; z-index: 1; }
+.qopt.picked { border-color: var(--amber); background: #ffb5471a; }
+.qopt.picked:disabled { opacity: 1; }
+
+.qopt .qcnt { position: relative; z-index: 1; min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .95rem; }
+.qopt .qfill { position: absolute; inset-block: 0; inset-inline-start: 0; background: #ffffff10; z-index: 0; transition: width .4s ease; }
+.qopt.correct { border-color: var(--ok); background: #4fd69c22; }
+.qopt.correct .qfill { background: #4fd69c33; }
+.qopt.correct .qlet { background: var(--ok); color: #06281a; border-color: var(--ok); }
+.qopt.wrong { border-color: var(--danger); background: #ff6b7d22; }
+.qopt.wrong .qfill { background: #ff6b7d33; }
+.qopt.wrong .qlet { background: var(--danger); color: #2a0008; border-color: var(--danger); }
+.qopt.dim { opacity: .62; }
+
+.qrank { flex: none; min-width: 1.8em; text-align: center; font-weight: 900; color: var(--muted); }
+.brow .streak { font-size: .85rem; font-weight: 900; color: var(--amber); }
+
+/* المنصة */
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 10px; padding: 6px 0 2px; }
+.pod { flex: 1; min-width: 0; max-width: 140px; text-align: center; display: grid; gap: 2px; }
+.pod .pmedal { font-size: 2.2rem; line-height: 1.1; }
+.pod .pname { font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pod .pscore { color: var(--amber); font-weight: 900; font-variant-numeric: tabular-nums; }
+.pod .pstep { border-radius: 12px 12px 0 0; background: linear-gradient(180deg, var(--card-hi), var(--line)); margin-top: 6px; }
+.pod.p1 .pstep { height: 86px; background: linear-gradient(180deg, #ffb54766, #ffb54722); }
+.pod.p2 .pstep { height: 60px; }
+.pod.p3 .pstep { height: 40px; }
+.pod.me .pname { color: var(--amber); }
+
+@media (max-width: 480px) {
+  .qopt { padding: 13px 14px; font-size: 1.05rem; }
+}
+
+/* وضع الفرق */
+.tstrip { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tbox { border-radius: 14px; padding: 10px 12px; text-align: center; border: 2px solid var(--line); background: var(--card); position: relative; }
+.tbox .tn { font-weight: 800; font-size: .95rem; }
+.tbox .ts { font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.tbox .tg { color: var(--ok); font-weight: 900; font-size: .95rem; }
+.tbox.lead { box-shadow: 0 0 0 2px var(--amber) inset; }
+.tbox.t0, .tcol.t0 { border-color: #e5393588; background: #e5393514; }
+.tbox.t1, .tcol.t1 { border-color: #1e88e588; background: #1e88e514; }
+.brow.t0 { border-inline-start: 4px solid #e53935; }
+.brow.t1 { border-inline-start: 4px solid #1e88e5; }
+.tcols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tcol { border: 2px solid var(--line); border-radius: 14px; padding: 10px; display: grid; gap: 8px; align-content: start; }
+.tcol h3 { margin: 0; font-size: 1rem; }
+.tmembers { display: grid; gap: 4px; min-height: 2.4em; }
+.tm { padding: 5px 9px; border-radius: 9px; background: #ffffff10; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm.me { outline: 2px solid var(--amber); }

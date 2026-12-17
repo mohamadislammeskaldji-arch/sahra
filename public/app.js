@@ -532,6 +532,12 @@
     g.render(state, $('gameRoot'));
   });
 
+  // أحداث فورية من اللعبة (مثلاً خطوط الرسم)
+  socket.on('game:event', ({ event, payload }) => {
+    const g = activeGame && window.Sahra.games[activeGame];
+    if (g && g.onEvent) g.onEvent(event, payload);
+  });
+
   socket.on('game:ended', ({ message }) => {
     stopGameUI();
     if (room) { show('viewRoom'); renderRoom(); }

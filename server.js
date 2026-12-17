@@ -8,6 +8,8 @@ const IMPL = {
   barra: require('./games/barra'),
   werewolf: require('./games/werewolf'),
   uno: require('./games/uno'),
+  draw: require('./games/draw'),
+  quiz: require('./games/quiz'),
 };
 
 const app = express();
@@ -94,12 +96,12 @@ const GAMES = {
   draw: {
     id: 'draw', icon: '🎨', name: 'ارسم وخمّن',
     desc: 'واحد يرسم والباقي يخمّنو الكلمة قبل ما يخلص الوقت.',
-    min: 3, max: 12, ready: false, soon: true,
+    min: 3, max: 12, ready: true,
   },
   quiz: {
     id: 'quiz', icon: '⚡', name: 'تحدي الأسئلة',
-    desc: 'أسئلة سريعة، أسرع واحد يجاوب يربح النقاط.',
-    min: 2, max: 20, ready: false, soon: true,
+    desc: 'أسئلة سريعة: العبو فردي، ولا فريق ضد فريق. الأسرع ياخذ نقاط أكثر.',
+    min: 2, max: 20, ready: true,
   },
 };
 
@@ -327,6 +329,13 @@ io.on('connection', (socket) => {
       room,
       push: () => pushGame(room),
       end: (message) => endGame(room, message),
+      // بث حدث فوري لكل اللاعبين (مثلاً خطوط الرسم) بدون إعادة إرسال الحالة كاملة
+      emit: (event, payload, exceptPid) => {
+        for (const p of room.players) {
+          if (!p.socketId || p.id === exceptPid) continue;
+          io.to(p.socketId).emit('game:event', { event, payload });
+        }
+      },
     });
     broadcast(room);
     ack(cb, { ok: true });
