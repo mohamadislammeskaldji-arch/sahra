@@ -1,0 +1,18 @@
+.ludo { max-width: 560px; display: grid; gap: 12px; }
+.ld-wrap { width: 100%; aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 2px solid var(--line); background: #f6f1e6; }
+.ld-board { width: 100%; height: 100%; display: block; }
+.ld-piece { transition: transform .25s ease; }
+.ld-piece.can { cursor: pointer; animation: ldp 0.9s ease-in-out infinite; }
+@keyframes ldp { 50% { opacity: .55; } }
+.ld-controls { display: grid; gap: 8px; justify-items: center; }
+.ld-turn { display: flex; align-items: center; gap: 8px; border: 2px solid; border-radius: 12px; padding: 6px 14px; background: var(--card); }
+.ld-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
+.ld-dice { font-size: 4rem; line-height: 1; min-height: 4rem; }
+.ld-dice.roll { animation: ldr .5s ease-out; }
+@keyframes ldr { 0% { transform: rotate(-200deg) scale(.5); opacity: .3; } 100% { transform: none; opacity: 1; } }
+.ld-players { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.ld-p { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); }
+.ld-p.on { box-shadow: 0 0 0 2px var(--amber); }
+.ld-p.off { opacity: .5; }
+.ld-p .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-log { font-size: .9rem; color: var(--muted); display: grid; gap: 2px; }

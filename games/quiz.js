@@ -24,6 +24,7 @@ function create(ctx) {
   const room = ctx.room;
   const used = new Set(); // أسئلة تلعبت في هذه الغرفة (باش ما تتكررش)
   let count = 10;
+  let cats = [];          // فارغ = كل الفئات
   let mode = 'solo';      // solo | teams
   const TEAM_NAMES = ['الفريق الأحمر 🔴', 'الفريق الأزرق 🔵'];
   let s = null;
@@ -60,10 +61,25 @@ function create(ctx) {
   }
   const teamSizes = () => [0, 1].map((t) => s.players.filter((id) => s.team[id] === t).length);
 
+  const ALL_CATS = [...new Set(BANK.map((q) => q.cat))];
+  const inScope = (q) => !cats.length || cats.includes(q.cat);
+
+  // نوزّع الأسئلة على الفئات بالتناوب باش ما تجيش كلها من نفس النوع
+  function interleave(pool, n) {
+    const by = {};
+    shuffle(pool).forEach((q) => { (by[q.cat] = by[q.cat] || []).push(q); });
+    const order = shuffle(Object.keys(by));
+    const out = [];
+    while (out.length < n && order.some((c) => by[c].length)) {
+      for (const c of order) { if (by[c].length && out.length < n) out.push(by[c].pop()); }
+    }
+    return out;
+  }
+
   function pickQuestions(n) {
-    let pool = BANK.filter((q) => !used.has(q.q));
-    if (pool.length < n) { used.clear(); pool = BANK.slice(); }
-    const chosen = shuffle(pool).slice(0, n);
+    let pool = BANK.filter((q) => inScope(q) && !used.has(q.q));
+    if (pool.length < n) { BANK.filter(inScope).forEach((q) => used.delete(q.q)); pool = BANK.filter(inScope); }
+    const chosen = shuffle(interleave(pool, n));
     chosen.forEach((q) => used.add(q.q));
     return chosen.map((q) => {
       const options = shuffle([q.answer, ...q.wrong]); // ترتيب واحد للكل
@@ -156,6 +172,16 @@ function create(ctx) {
         ctx.push();
         return ok();
       }
+      case 'cats': {
+        if (s.phase !== 'setup') return fail('مش وقتها.');
+        if (!isHost) return fail('برك صاحب الغرفة يختار الفئات.');
+        const list = data && data.cats;
+        if (!Array.isArray(list) || list.length > ALL_CATS.length || !list.every((c) => ALL_CATS.includes(c))) return fail('فئات غير صالحة.');
+        cats = [...new Set(list)];
+        if (cats.length === ALL_CATS.length) cats = [];
+        ctx.push();
+        return ok();
+      }
       case 'team': {
         if (s.phase !== 'setup') return fail('مش وقتها.');
         const t = Number(data && data.team);
@@ -244,7 +270,8 @@ function create(ctx) {
       game: 'quiz',
       phase: s.phase,
       you: { id: pid, isHost: room.hostId === pid, inGame: s.players.includes(pid) },
-      config: { count, mode },
+      config: { count, mode, cats },
+      allCats: ALL_CATS.map((c) => ({ name: c, n: BANK.filter((q) => q.cat === c).length })),
       counts: COUNTS,
       minPlayers: MIN_PLAYERS,
       qNo: Math.max(0, s.qIdx + 1),

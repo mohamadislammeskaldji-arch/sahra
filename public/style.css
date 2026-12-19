@@ -1,27 +1,28 @@
 :root {
-  --bg: #0f0b1f;
-  --bg2: #17112e;
-  --card: #1c1636;
-  --card-hi: #251d47;
-  --line: #342a5c;
-  --text: #f3efff;
-  --muted: #a59dc4;
-  --amber: #ffb547;
-  --amber-ink: #2a1a00;
-  --violet: #8b6cff;
-  --danger: #ff6b7d;
+  /* ليلة فوق سطح القصبة: حبر بحري + فانوس + زليج */
+  --bg: #0d1829;
+  --bg2: #132238;
+  --card: #152339;
+  --card-hi: #152339;
+  --line: #2a3f5f;
+  --text: #f1f4f8;
+  --muted: #9fb1c8;
+  --amber: #f4b740;
+  --amber-ink: #2b1b00;
+  --violet: #6fa8ff;
+  --danger: #ff7a85;
   --ok: #4fd69c;
-  --radius: 18px;
+  --radius: 14px;
+  --font-display: 'Reem Kufi', 'Cairo', system-ui, sans-serif;
+  --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.2'%3E%3Cpath d='M50 4 62 22 85 15 78 38 96 50 78 62 85 85 62 78 50 96 38 78 15 85 22 62 4 50 22 38 15 15 38 22Z'/%3E%3Cpath d='M50 24 58 36 72 32 68 46 78 50 68 54 72 68 58 64 50 76 42 64 28 68 32 54 22 50 32 46 28 32 42 36Z'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 
 body {
-  font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
-  background: radial-gradient(1200px 700px at 80% -10%, #2a1d5e 0%, transparent 60%),
-              radial-gradient(900px 600px at 0% 110%, #3a1747 0%, transparent 55%),
-              var(--bg);
+  font-family: 'Tajawal', 'Cairo', system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+  background: radial-gradient(900px 520px at 50% -12%, #1c3a5c 0%, transparent 70%), var(--bg);
   background-attachment: fixed;
   color: var(--text);
   min-height: 100vh;
@@ -142,7 +143,7 @@ input[type=text]:focus { border-color: var(--amber); box-shadow: 0 0 0 4px #ffb5
   background: #ffffff14; color: var(--muted);
   padding: 2px 10px; border-radius: 99px; font-size: .75rem; font-weight: 700;
 }
-.game .badge.soon { background: #8b6cff33; color: #cdbfff; }
+.game .badge.soon { background: #6fa8ff33; color: #b5d1ff; }
 .games.compact .game { cursor: pointer; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; align-items: center; padding: 14px 16px; }
 .games.compact .game .ico { grid-row: span 3; font-size: 1.9rem; }
 .games.compact .game h3 { margin: 0; }
@@ -211,7 +212,7 @@ input[type=text]:focus { border-color: var(--amber); box-shadow: 0 0 0 4px #ffb5
 }
 .secret.big { padding: 34px 16px; font-size: 1.15rem; }
 .secret.shown { border-style: solid; border-color: var(--amber); background: #ffb5471a; }
-.secret.shown.out { border-color: var(--violet); background: #8b6cff22; }
+.secret.shown.out { border-color: var(--violet); background: #6fa8ff22; }
 .secret .sec-title { font-size: 1.7rem; font-weight: 900; }
 .secret.big .sec-title { font-size: 2.3rem; }
 .secret .sec-sub { color: var(--muted); font-size: .95rem; font-weight: 600; }
@@ -284,7 +285,7 @@ input[type=text]:focus { border-color: var(--amber); box-shadow: 0 0 0 4px #ffb5
 .wlog .ln { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-weight: 600; line-height: 1.6; }
 .wlog .ln.death { border-color: #ff6b7d66; }
 .wlog .ln.night { color: var(--muted); }
-.wlog .ln.vote { border-color: #8b6cff66; }
+.wlog .ln.vote { border-color: #6fa8ff66; }
 
 .brow .tags { font-size: .95rem; }
 .brow .rl { color: var(--amber); font-size: .9rem; font-weight: 800; }
@@ -390,7 +391,7 @@ body.kb-open .dock-bar { display: none; }
   transition: background .15s, border-color .15s;
 }
 .dock-btn .di { font-size: 1.2rem; line-height: 1; }
-.dock-btn.active { border-color: var(--violet); background: #8b6cff26; }
+.dock-btn.active { border-color: var(--violet); background: #6fa8ff26; }
 .dock-btn.on { background: #22C55E; border-color: #22C55E; color: #071b0e; }
 .dock-btn.muted { background: #EF4444; border-color: #EF4444; color: #fff; }
 .dock-badge {
@@ -427,7 +428,7 @@ body.kb-open .dock-bar { display: none; }
 .cm { max-width: 86%; align-self: flex-start; background: var(--bg2); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 7px 12px; }
 .cm.mine { align-self: flex-end; background: #ffb5471f; border-color: #ffb54766; border-radius: 14px 14px 4px 14px; }
 .cm.ch-wolves { border-color: #ff6b7d88; background: #ff6b7d1a; }
-.cm.ch-dead { border-color: #a59dc488; background: #a59dc41a; font-style: italic; }
+.cm.ch-dead { border-color: #9fb1c888; background: #9fb1c81a; font-style: italic; }
 .cm-meta { display: flex; align-items: center; gap: 8px; font-size: .74rem; color: var(--muted); font-weight: 700; }
 .cm-ch { color: var(--amber); }
 .cm-text { font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -444,3 +445,81 @@ body.kb-open .dock-bar { display: none; }
 @media (max-width: 720px) {
   body.kb-open .chat-sheet { max-height: none; }
 }
+
+/* ═════════ هوية «سهرة»: ليلة فوق سطح القصبة ═════════ */
+h1, h2, h3, .brand, .btn, .room-code, .g-cat { font-family: var(--font-display); }
+.brand { gap: 10px; font-weight: 700; font-size: 1.7rem; letter-spacing: 0; }
+.brand .mark { width: 34px; height: 34px; fill: var(--amber); }
+.brand .mark circle { fill: var(--bg); }
+.top { padding-block: 14px; border-bottom: 1px solid #ffffff0f; }
+
+.hero { padding: 40px 0 26px; }
+.hero h1 { font-weight: 700; letter-spacing: 0; }
+.hero p { max-width: 34ch; margin-inline: auto; }
+
+/* بطاقات هادئة: سطح مسطح وخط رفيع */
+.card { background: var(--card); border: 1px solid var(--line); box-shadow: none; padding: 20px; }
+.card h2 { font-weight: 700; }
+
+.btn { font-weight: 700; border-radius: 10px; padding: 12px 20px; }
+.btn:hover { transform: none; border-color: var(--violet); }
+.btn.primary:hover { background: #ffc85f; border-color: #ffc85f; }
+.btn.primary { box-shadow: 0 2px 0 #b9831a; }
+.btn.primary:active { box-shadow: none; transform: translateY(2px); }
+input[type=text] { border-radius: 10px; }
+.btn:focus-visible, .link:focus-visible, .game:focus-visible, input:focus-visible { outline: 3px solid var(--violet); outline-offset: 2px; }
+
+/* البداية: بطاقة وحدة بدل بطاقتين متشابهتين */
+.start { max-width: 460px; margin: 6px auto 0; display: grid; gap: 14px; }
+.start-or { margin: 0; text-align: center; color: var(--muted); font-size: .9rem; display: flex; align-items: center; gap: 12px; }
+.start-or::before, .start-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.join-row { display: flex; gap: 10px; }
+.join-row .code-input { margin: 0; flex: 1; min-width: 0; letter-spacing: .4em; }
+
+.section-title { font-family: var(--font-display); font-weight: 700; margin: 40px 0 14px; }
+
+/* ── الألعاب: بلاطات زليج ── */
+.game[data-id] { --tile: #3d5a80; }
+.game[data-id=barra]    { --tile: #c8482b; }
+.game[data-id=werewolf] { --tile: #6a4cc2; }
+.game[data-id=uno]      { --tile: #c62e47; }
+.game[data-id=draw]     { --tile: #9a6412; }
+.game[data-id=spy]      { --tile: #0f7f6e; }
+.game[data-id=ludo]     { --tile: #2f6fd0; }
+.game[data-id=quiz]     { --tile: #4f8a1e; }
+
+.games:not(.compact) { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.games:not(.compact) .game {
+  background: var(--tile); border: 0; color: #fff; border-radius: 20px;
+  padding: 18px; min-height: 190px; overflow: hidden; isolation: isolate;
+  display: flex; flex-direction: column;
+}
+.games:not(.compact) .game::before {
+  content: ''; position: absolute; z-index: -1; width: 120px; height: 120px; inset-inline-end: -34px; top: -34px;
+  background: var(--star) center / contain no-repeat; opacity: .16;
+}
+.games:not(.compact) .game .ico { width: 54px; height: 54px; display: grid; place-items: center; font-size: 1.9rem; background: #ffffff26; border-radius: 16px; }
+.games:not(.compact) .game h3 { margin: 14px 0 4px; font-size: 1.2rem; font-weight: 700; }
+.games:not(.compact) .game p { color: #ffffffd9; margin: 0 0 12px; }
+.games:not(.compact) .game .meta { margin-top: auto; color: #fff; font-weight: 700; }
+.games:not(.compact) .game .badge { background: #00000040; color: #fff; }
+
+/* داخل الغرفة: أيقونة بلاطة + صف هادئ */
+.games.compact .game { background: var(--bg2); border-radius: 14px; border: 1.5px solid var(--line); }
+.games.compact .game .ico { width: 48px; height: 48px; display: grid; place-items: center; font-size: 1.6rem; border-radius: 12px; background: var(--tile); position: relative; overflow: hidden; }
+.games.compact .game .ico::after { content: ''; position: absolute; inset: -30% -30% auto auto; width: 70px; height: 70px; background: var(--star) center / contain no-repeat; opacity: .25; }
+.games.compact .game.selected { border-color: var(--amber); box-shadow: 0 0 0 3px #f4b74033; background: #1a2d49; }
+.games.compact .game:not(.locked):hover { border-color: var(--violet); }
+
+/* ── الغرفة ── */
+.room-head { border-style: dashed; border-width: 2px; border-color: #f4b74066; }
+.room-code { color: var(--amber); font-weight: 700; letter-spacing: .3em; }
+.players { gap: 0; }
+.player { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 11px 4px; }
+.player:last-child { border-bottom: 0; }
+.pill { background: var(--bg2); }
+
+.toast { background: #05101df2; border: 1px solid var(--line); }
+@media (max-width: 720px) { .games:not(.compact) { grid-template-columns: repeat(2, 1fr); } .games:not(.compact) .game { min-height: 170px; padding: 14px; } .games:not(.compact) .game p { font-size: .85rem; } }
+@media (max-width: 380px) { .games:not(.compact) { grid-template-columns: 1fr; } }
+.dock-btn { white-space: nowrap; font-size: .95rem; padding-inline: 8px; }

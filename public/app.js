@@ -76,6 +76,7 @@
     const meta = el('div', { class: 'meta', text: `${g.min}–${g.max} لاعبين` });
     const card = el(interactive ? 'button' : 'div', {
       class: 'game' + (selected ? ' selected' : '') + (locked ? ' locked' : ''),
+      'data-id': g.id,
       ...(interactive ? { type: 'button' } : {}),
     },
       badge,

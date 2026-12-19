@@ -17,7 +17,7 @@ function connect(port) {
 
 // ───────── 1) بنك الأسئلة ─────────
 function checkBank() {
-  assert(BANK.length >= 60, 'at least 60 questions, got ' + BANK.length);
+  assert(BANK.length >= 150, 'at least 60 questions, got ' + BANK.length);
   const cats = {};
   const seen = new Set();
   for (const q of BANK) {
@@ -30,8 +30,8 @@ function checkBank() {
     seen.add(q.q);
     cats[q.cat] = (cats[q.cat] || 0) + 1;
   }
-  assert.equal(Object.keys(cats).length, 6, 'six categories: ' + JSON.stringify(cats));
-  for (const [c, n] of Object.entries(cats)) assert(n >= 8, `category ${c} has only ${n}`);
+  assert.equal(Object.keys(cats).length, 14, 'six categories: ' + JSON.stringify(cats));
+  for (const [c, n] of Object.entries(cats)) assert(n >= 9, `category ${c} has only ${n}`);
   console.log('  بنك الأسئلة:', BANK.length, 'سؤال', JSON.stringify(cats));
 }
 
@@ -287,6 +287,40 @@ function checkBank() {
   await call(E.socks.b, 'room:leave', {});
   await wait(150);
   assert(E.events.a.some((e) => e[0] === 'ended'), 'game ended when fewer than 2 players remain');
+
+  // ═══════ اختيار الفئات ═══════
+  {
+    const K = await makeRoom(['a', 'b']);
+    const actK = (k, action, data) => call(K.socks[k], 'game:action', { action, data });
+    assert.equal(K.st.a.allCats.length, 14, 'all categories listed');
+    assert(!(await actK('b', 'cats', { cats: ['علوم'] })).ok, 'non-host cannot pick categories');
+    assert(!(await actK('a', 'cats', { cats: ['مش موجودة'] })).ok, 'unknown category rejected');
+    assert((await actK('a', 'cats', { cats: ['علوم', 'رياضة'] })).ok);
+    await actK('a', 'config', { count: 10 });
+    await actK('a', 'begin');
+    const seenCats = new Set();
+    for (let i = 0; i < 10; i++) {
+      const q = await until(K.st, 'a', (s) => s.phase === 'question' && s.qNo === i + 1);
+      seenCats.add(BANK.find((x) => x.q === q.q.text).cat);
+      await actK('a', 'answer', { idx: 0 }); await actK('b', 'answer', { idx: 0 });
+      await until(K.st, 'a', (s) => s.phase === 'reveal' && s.qNo === i + 1);
+    }
+    assert.deepEqual([...seenCats].sort(), ['رياضة', 'علوم'].sort(), 'only chosen categories, both used');
+    await actK('a', 'end');
+    // خليط: 14 سؤال من «الكل» لازم تغطي فئات متنوعة
+    const M = await makeRoom(['a', 'b']);
+    const actM = (k, action, data) => call(M.socks[k], 'game:action', { action, data });
+    await actM('a', 'config', { count: 15 }); await actM('a', 'begin');
+    const mix = new Set();
+    for (let i = 0; i < 15; i++) {
+      const q = await until(M.st, 'a', (s) => s.phase === 'question' && s.qNo === i + 1);
+      mix.add(BANK.find((x) => x.q === q.q.text).cat);
+      await actM('a', 'answer', { idx: 0 }); await actM('b', 'answer', { idx: 0 });
+      await until(M.st, 'a', (s) => s.phase === 'reveal' && s.qNo === i + 1);
+    }
+    assert(mix.size >= 12, 'a 15-question game spans many categories, got ' + mix.size);
+    await actM('a', 'end');
+  }
 
   // ═══════ وضع الفرق ═══════
   {

@@ -1,6 +1,8 @@
 // لوغارو (المستذئبين) — منطق اللعبة على الخادم.
 // الخادم هو الحَكَم: كل لاعب يتلقى فقط اللي يحق له يعرفه (دوره، نتائج قدرته، وزملاؤه الذئاب).
-const { ROLES, SPECIAL_ORDER } = require('./werewolf-roles');
+const { ROLES, SPECIAL_ORDER, DEFAULT_ORDER, GROUP } = require('./werewolf-roles');
+const cardsOf = (r) => GROUP[r] || [r];
+const cardCount = (roles) => roles.reduce((n, r) => n + cardsOf(r).length, 0);
 
 const MIN_PLAYERS = 4;
 const FAST = !!process.env.SAHRA_FAST; // للاختبارات الآلية فقط
@@ -8,11 +10,16 @@ const T = FAST
   ? { deal: 800, step: 800, wolves: 800, hunter: 800, discuss: 150, vote: 800, fake: () => 15 }
   : { deal: 45000, step: 40000, wolves: 60000, hunter: 30000, discuss: 180000, vote: 75000, fake: () => 4000 + Math.random() * 4000 };
 
-const STEP_ROLE = { cupid: 'cupid', guardian: 'guardian', seer: 'seer', fox: 'fox', raven: 'raven', wolves: 'wolf', witch: 'witch' };
-const STEP_ORDER = ['cupid', 'guardian', 'seer', 'fox', 'raven', 'wolves', 'witch'];
+const STEP_ROLE = {
+  troublemaker: 'troublemaker', wildchild: 'wild_child', cupid: 'cupid', guardian: 'guardian', seer: 'seer', fox: 'fox', raven: 'raven',
+  mystic: 'mystic_wolf', wolves: 'wolf', bigwolf: 'big_bad_wolf', killer: 'serial_killer', infect: 'infect_father', witch: 'witch',
+};
+const STEP_ORDER = ['troublemaker', 'wildchild', 'cupid', 'guardian', 'seer', 'fox', 'raven', 'mystic', 'wolves', 'bigwolf', 'killer', 'infect', 'witch'];
+const FIRST_NIGHT_ONLY = ['troublemaker', 'wildchild', 'cupid'];
 const CAUSE = {
   wolves: 'أكلته الذئاب', poison: 'مات مسموم', vote: 'أعدمته القرية',
   love: 'مات حزناً على حبيبه', hunter: 'أصابه سهم الصياد', left: 'خرج من اللعبة',
+  killer: 'قتله القاتل المتسلسل', sword: 'مات بسيف الفارس الصدئ',
 };
 
 const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -23,16 +30,17 @@ const ok = () => ({ ok: true });
 function defaultConfig(n) {
   const wolves = Math.max(1, Math.round(n / 4));
   const k = Math.max(1, Math.floor((n - wolves) * 0.6));
-  return { wolves, roles: SPECIAL_ORDER.slice(0, Math.min(k, SPECIAL_ORDER.length)) };
+  return { wolves, roles: DEFAULT_ORDER.slice(0, Math.min(k, DEFAULT_ORDER.length)) };
 }
 
 function configError(cfg, n) {
   if (!cfg || !Number.isInteger(cfg.wolves) || !Array.isArray(cfg.roles)) return 'إعداد غير صالح.';
   if (cfg.wolves < 1) return 'لازم ذئب واحد على الأقل.';
-  if (cfg.wolves * 2 >= n) return 'الذئاب لازم يكونو أقل من نصف اللاعبين.';
+  const wolfTeam = cfg.wolves + cfg.roles.filter((r) => ROLES[r] && ROLES[r].team === 'wolves').length;
+  if (wolfTeam * 2 >= n) return 'الذئاب لازم يكونو أقل من نصف اللاعبين.';
   if (new Set(cfg.roles).size !== cfg.roles.length) return 'شخصية مكررة.';
   if (cfg.roles.some((r) => !SPECIAL_ORDER.includes(r))) return 'شخصية غير معروفة.';
-  if (cfg.wolves + cfg.roles.length > n) return 'الشخصيات أكثر من اللاعبين.';
+  if (cfg.wolves + cardCount(cfg.roles) > n) return 'الشخصيات أكثر من اللاعبين.';
   return null;
 }
 
@@ -43,7 +51,7 @@ function create(ctx) {
 
   const isConn = (id) => { const p = room.players.find((x) => x.id === id); return !!p && p.connected; };
   const roleOf = (id) => s.roles[id];
-  const isWolf = (id) => s.roles[id] === 'wolf';
+  const isWolf = (id) => !!ROLES[s.roles[id]] && ROLES[s.roles[id]].team === 'wolves';
   const teamOf = (id) => ROLES[roleOf(id)].team;
   const aliveIds = () => s.players.filter((id) => s.alive.has(id));
   const nm = (id) => s.names[id];
@@ -74,6 +82,7 @@ function create(ctx) {
       nightNo: 0, dayNo: 0, night: null, votes: {}, readyVote: new Set(),
       potions: { heal: true, poison: true }, guardianLast: null, elderUsed: false,
       foxActive: true, ravenMark: null, result: null, deadline: 0,
+      model: null, infectUsed: false, wolfDied: false, curse: null, judgeUsed: false, extraVote: false,
     };
     ctx.push();
   }
@@ -82,7 +91,7 @@ function create(ctx) {
     const n = s.players.length;
     const pool = [];
     for (let i = 0; i < s.config.wolves; i++) pool.push('wolf');
-    pool.push(...s.config.roles);
+    for (const r of s.config.roles) pool.push(...cardsOf(r));
     while (pool.length < n) pool.push('villager');
     const shuffled = shuffle(pool);
     s.players.forEach((id, i) => { s.roles[id] = shuffled[i]; });
@@ -96,13 +105,18 @@ function create(ctx) {
   const hasRole = (role) => role === 'wolf' || s.config.roles.includes(role);
 
   function stepExists(step, no) {
-    if (step === 'cupid') return no === 1 && hasRole('cupid');
+    if (FIRST_NIGHT_ONLY.includes(step)) return no === 1 && hasRole(STEP_ROLE[step]);
     return hasRole(STEP_ROLE[step]);
   }
 
   function stepActors(step) {
     const role = STEP_ROLE[step];
-    let list = aliveIds().filter((id) => roleOf(id) === role);
+    let list = step === 'wolves' ? aliveIds().filter(isWolf) : aliveIds().filter((id) => roleOf(id) === role);
+    if (step === 'bigwolf' && s.wolfDied) list = [];
+    if (step === 'infect') {
+      const v = s.night && s.night.victim;
+      if (s.infectUsed || !v || !s.alive.has(v) || isWolf(v)) list = [];
+    }
     if (step === 'fox' && !s.foxActive) list = [];
     if (step === 'witch' && !s.potions.heal && !s.potions.poison) list = [];
     return list;
@@ -111,6 +125,7 @@ function create(ctx) {
   function beginNight() {
     if (!s || (s.phase !== 'deal' && s.phase !== 'vote' && s.phase !== 'hunter' && s.phase !== 'day')) return;
     s.nightNo += 1;
+    if (s.nightNo === 3) wakeDrunk();
     if (s.nightNo === 1 && hasRole('mayor')) {
       const mayor = s.players.find((id) => roleOf(id) === 'mayor');
       say(`🎖️ العمدة هو ${nm(mayor)}، وصوته يتحسب بصوتين.`);
@@ -124,6 +139,15 @@ function create(ctx) {
       healed: false, poison: null, lgPeeked: false, lgDetected: false, started: false,
     };
     nextStep();
+  }
+
+  function wakeDrunk() {
+    const pool = s.config.roles.filter((r) => ROLES[r] && ROLES[r].team === 'village' && !GROUP[r] && !['cupid', 'mayor', 'drunk'].includes(r));
+    for (const id of aliveIds().filter((x) => roleOf(x) === 'drunk')) {
+      const nr = pool.length ? pick(pool) : 'villager';
+      s.roles[id] = nr;
+      note(id, `🍺 فقت من السكر! دورك الحقيقي: ${ROLES[nr].icon} ${ROLES[nr].name}.`);
+    }
   }
 
   const curStep = () => (s.night && s.night.idx >= 0 ? s.night.steps[s.night.idx] : null);
@@ -182,14 +206,26 @@ function create(ctx) {
     s.phase = 'morning';
     say(`🌅 طلع الصباح (اليوم ${s.nightNo})`, 'info');
     const deaths = [];
+    if (s.curse) {
+      const c = s.curse; s.curse = null;
+      if (s.alive.has(c)) deaths.push([c, 'sword']);
+    }
     const v = nt.victim;
     if (v && s.alive.has(v)) {
       if (nt.protect === v) { /* الحارس حماه */ }
       else if (nt.healed) { /* الساحرة أنقذته */ }
+      else if (roleOf(v) === 'serial_killer') { /* ما تقتلوش الذئاب */ }
       else if (roleOf(v) === 'elder' && !s.elderUsed) s.elderUsed = true;
+      else if (nt.infect === v) infectPlayer(v);
       else deaths.push([v, 'wolves']);
     }
+    const v2 = nt.victim2;
+    if (v2 && v2 !== v && s.alive.has(v2) && nt.protect !== v2 && roleOf(v2) !== 'serial_killer') {
+      if (roleOf(v2) === 'elder' && !s.elderUsed) s.elderUsed = true;
+      else deaths.push([v2, 'wolves']);
+    }
     if (nt.poison && s.alive.has(nt.poison)) deaths.push([nt.poison, 'poison']);
+    if (nt.killTarget && s.alive.has(nt.killTarget)) deaths.push([nt.killTarget, 'killer']);
 
     if (!deaths.length) say('😴 ليلة هادية، ما مات حتى واحد.');
     for (const [id, cause] of deaths) kill(id, cause);
@@ -200,9 +236,28 @@ function create(ctx) {
     settle(startDay);
   }
 
+  function infectPlayer(v) {
+    s.roles[v] = 'wolf';
+    note(v, '🧬 أبو الذئاب حوّلك لذئب! الآن أنت مع الذئاب: ' + s.players.filter((x) => x !== v && isWolf(x)).map(nm).join('، '));
+    for (const w of aliveIds().filter((x) => x !== v && isWolf(x))) note(w, `🧬 ${nm(v)} تحوّل لذئب وانضم لكم.`);
+  }
+
+  // أول ذئب حي على يسار اللاعب (حسب ترتيب الجلوس)
+  function wolfOnLeft(id) {
+    const n = s.players.length;
+    const i = s.players.indexOf(id);
+    for (let k = 1; k < n; k++) {
+      const c = s.players[(i - k + n) % n];
+      if (s.alive.has(c) && isWolf(c)) return c;
+    }
+    return null;
+  }
+
   // ───────── الموت ─────────
   function kill(id, cause) {
     if (!s.alive.has(id)) return;
+    if (isWolf(id)) s.wolfDied = true;
+    if (cause === 'wolves' && roleOf(id) === 'knight') s.curse = wolfOnLeft(id);
     s.alive.delete(id);
     s.revealed[id] = roleOf(id);
     const r = ROLES[roleOf(id)];
@@ -212,6 +267,14 @@ function create(ctx) {
       if (s.alive.has(other)) kill(other, 'love');
     }
     if (roleOf(id) === 'hunter' && cause !== 'left') s.pending.push(id);
+    if (s.model === id) {
+      const wc = aliveIds().find((x) => roleOf(x) === 'wild_child');
+      if (wc) {
+        s.roles[wc] = 'wolf';
+        note(wc, `🧒 قدوتك ${nm(id)} مات! تحوّلت لذئب. رفاقك: ` + s.players.filter((x) => x !== wc && s.alive.has(x) && isWolf(x)).map(nm).join('، '));
+      }
+      s.model = null;
+    }
   }
 
   function checkWin() {
@@ -220,6 +283,8 @@ function create(ctx) {
     if (s.lovers && al.length === 2 && al.every((id) => s.lovers.includes(id)) && teamOf(s.lovers[0]) !== teamOf(s.lovers[1])) {
       return { winner: 'lovers' };
     }
+    const sk = al.filter((id) => roleOf(id) === 'serial_killer');
+    if (sk.length) return al.length === 1 ? { winner: 'killer' } : null; // القاتل لازم يموت أو يبقى وحدو
     const w = al.filter(isWolf).length;
     if (w === 0) return { winner: 'village' };
     if (w >= al.length - w) return { winner: 'wolves' };
@@ -256,6 +321,8 @@ function create(ctx) {
     else if (res.winner === 'wolves') winners = s.players.filter(isWolf);
     else if (res.winner === 'lovers') winners = s.lovers.slice();
     else if (res.winner === 'tanner') winners = [res.tannerId];
+    else if (res.winner === 'angel') winners = [res.angelId];
+    else if (res.winner === 'killer') winners = aliveIds();
     s.result = { winner: res.winner, winners };
     s.phase = 'over';
     ctx.push();
@@ -312,9 +379,18 @@ function create(ctx) {
         kill(id, 'vote');
         return finishGame({ winner: 'tanner', tannerId: id });
       }
+      if (roleOf(id) === 'angel' && s.dayNo === 1) {
+        kill(id, 'vote');
+        return finishGame({ winner: 'angel', angelId: id });
+      }
       kill(id, 'vote');
     } else {
       say('⚖️ تعادل أو ما كاينش أغلبية: ما تعدم حد.');
+    }
+    if (s.extraVote) {
+      s.extraVote = false;
+      say('⚖️ تصويت إضافي بطلب من القاضي!');
+      return settle(() => { s.phase = 'day'; startVote(); });
     }
     settle(beginNight);
   }
@@ -331,6 +407,49 @@ function create(ctx) {
     const d = data || {};
 
     switch (step) {
+      case 'troublemaker': {
+        const t = d.targets;
+        if (!Array.isArray(t) || t.length !== 2 || t[0] === t[1] || !t.every(aliveTarget) || t.includes(pid)) return fail('اختار لاعبين آخرين مختلفين.');
+        const [a, b] = t;
+        [s.roles[a], s.roles[b]] = [s.roles[b], s.roles[a]];
+        for (const id of t) { const r = ROLES[roleOf(id)]; note(id, `🃏 المشعوذ بدّل دورك! دورك الجديد: ${r.icon} ${r.name}.`); }
+        note(pid, `🃏 بدّلت دور ${nm(a)} و${nm(b)}.`);
+        break;
+      }
+      case 'wildchild': {
+        if (!aliveTarget(d.target) || d.target === pid) return fail('اختيار غير صالح.');
+        s.model = d.target;
+        note(pid, `🧒 اخترت ${nm(d.target)} قدوة. إذا مات تتحول لذئب.`);
+        break;
+      }
+      case 'mystic': {
+        if (!aliveTarget(d.target) || d.target === pid) return fail('اختيار غير صالح.');
+        const r = ROLES[roleOf(d.target)];
+        note(pid, `🌫️ الليلة ${nt.no}: ${nm(d.target)} هو ${r.icon} ${r.name}.`);
+        break;
+      }
+      case 'bigwolf': {
+        if (d.skip) break;
+        if (!aliveTarget(d.target) || isWolf(d.target)) return fail('اختار واحد من القرية.');
+        nt.victim2 = d.target;
+        note(pid, `👹 ضحيتك الثانية الليلة: ${nm(d.target)}.`);
+        break;
+      }
+      case 'killer': {
+        if (d.skip) break;
+        if (!aliveTarget(d.target) || d.target === pid) return fail('اختيار غير صالح.');
+        nt.killTarget = d.target;
+        note(pid, `🔪 الليلة ${nt.no}: قتلت ${nm(d.target)}.`);
+        break;
+      }
+      case 'infect': {
+        if (d.skip) break;
+        if (!d.infect) return fail('اختار تصرف.');
+        nt.infect = nt.victim;
+        s.infectUsed = true;
+        note(pid, `🧬 حوّلت ${nm(nt.victim)} لذئب (إلا إذا نجا من الهجوم).`);
+        break;
+      }
       case 'cupid': {
         const t = d.targets;
         if (!Array.isArray(t) || t.length !== 2 || t[0] === t[1] || !t.every(aliveTarget)) return fail('اختار لاعبين مختلفين.');
@@ -351,7 +470,8 @@ function create(ctx) {
       }
       case 'seer': {
         if (!aliveTarget(d.target) || d.target === pid) return fail('اختيار غير صالح.');
-        const r = ROLES[roleOf(d.target)];
+        const shown = roleOf(d.target) === 'disguised_wolf' ? 'villager' : roleOf(d.target);
+        const r = ROLES[shown];
         note(pid, `🔮 الليلة ${nt.no}: ${nm(d.target)} هو ${r.icon} ${r.name}.`);
         break;
       }
@@ -465,6 +585,15 @@ function create(ctx) {
         if (s.readyVote.size * 2 > aliveIds().length) { clearTimer(); startVote(); } else ctx.push();
         return ok();
       }
+      case 'judge': {
+        if ((s.phase !== 'day' && s.phase !== 'vote') || !alive || roleOf(pid) !== 'judge') return fail('مش وقتها.');
+        if (s.judgeUsed) return fail('استعملت قدرتك ديجا.');
+        s.judgeUsed = true;
+        s.extraVote = true;
+        say(`⚖️ القاضي ${nm(pid)} كشف هويتو وطلب تصويت إضافي بعد هذا التصويت.`);
+        ctx.push();
+        return ok();
+      }
       case 'skipDiscuss': {
         if (s.phase !== 'day') return fail('مش وقتها.');
         if (!isHost) return fail('برك صاحب الغرفة.');
@@ -555,6 +684,8 @@ function create(ctx) {
       case 'fox': return al;
       case 'wolves': return al.filter((id) => !isWolf(id));
       case 'witch': return al.filter((id) => id !== pid);
+      case 'troublemaker': case 'wildchild': case 'mystic': case 'killer': return al.filter((id) => id !== pid);
+      case 'bigwolf': return al.filter((id) => !isWolf(id));
       default: return [];
     }
   }
@@ -574,6 +705,7 @@ function create(ctx) {
       night: s.nightNo,
       names: s.names,
       config: s.config,
+      cardCount: cardCount(s.config.roles),
       rolesMeta: ROLES,
       specials: SPECIAL_ORDER,
       players: s.players.map((id) => ({
@@ -585,7 +717,9 @@ function create(ctx) {
       you: {
         id: pid, isHost: room.hostId === pid, inGame, alive, role,
         lover: s.lovers && s.lovers.includes(pid) ? s.lovers.find((x) => x !== pid) : null,
-        pack: role === 'wolf' ? s.players.filter((id) => id !== pid && s.roles[id] === 'wolf') : null,
+        pack: role && isWolf(pid) ? s.players.filter((id) => id !== pid && isWolf(id)) : null,
+        kin: role === 'sister' || role === 'brother' ? s.players.filter((id) => id !== pid && s.roles[id] === role) : null,
+        judgeCan: role === 'judge' && alive && !s.judgeUsed && (s.phase === 'day' || s.phase === 'vote'),
       },
       log: s.log.slice(-80),
       notes: s.notes[pid] || [],
@@ -606,6 +740,7 @@ function create(ctx) {
         if (step === 'guardian') v.act.last = s.guardianLast;
         if (step === 'wolves') v.act.votes = s.night.wolfVotes; // الذئاب يشوفو أصوات بعضهم
         if (step === 'wolves') v.act.mine = s.night.wolfVotes[pid] || null;
+        if (step === 'infect') v.act.victim = s.night.victim;
         if (step === 'witch') {
           v.act.victim = s.night.victim;
           v.act.potions = { ...s.potions };
@@ -639,19 +774,22 @@ function create(ctx) {
     if (s.phase === 'over') return { send: ['all'], read: ['all', 'wolves', 'dead'], note: '' };
     const alive = s.alive.has(pid);
     if (!alive) return { send: ['dead'], read: ['all', 'wolves', 'dead'], note: '💀 أنت ميت: تتكلم مع الأموات برك' };
-    const wolf = s.roles[pid] === 'wolf';
-    const read = wolf ? ['all', 'wolves'] : ['all'];
+    const wolf = isWolf(pid);
+    const medium = s.roles[pid] === 'medium';
+    const read = wolf ? ['all', 'wolves'] : medium ? ['all', 'dead'] : ['all'];
     if (s.phase === 'night') {
       return wolf
         ? { send: ['wolves'], read, note: '🐺 شات الذئاب (الباقي ما يشوفوش)' }
-        : { send: [], read, note: '🌙 الليل: القرية نايمة، ما تقدرش تكتب' };
+        : medium
+          ? { send: ['dead'], read, note: '👻 الوسيط: تكلم الأموات (الباقي ما يشوفوش)' }
+          : { send: [], read, note: '🌙 الليل: القرية نايمة، ما تقدرش تكتب' };
     }
     return { send: ['all'], read, note: '' };
   }
 
   function destroy() { clearTimeout(timer); timer = null; s = null; }
 
-  return { start: startSetup, handle, view, onPlayerRemoved, onConnectionChange, destroy, chatPolicy };
+  return { start: startSetup, handle, view, onPlayerRemoved, onConnectionChange, destroy, chatPolicy, ...(FAST ? { _s: () => s } : {}) };
 }
 
 module.exports = { create, MIN_PLAYERS, defaultConfig, configError };

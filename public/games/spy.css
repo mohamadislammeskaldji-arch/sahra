@@ -1,0 +1,9 @@
+.spy { max-width: 560px; display: grid; gap: 12px; }
+.spy-card { text-align: center; padding: 18px 14px; border-radius: 16px; border: 2px solid var(--amber); background: #ffb5471a; display: grid; gap: 4px; }
+.spy-card.spy { border-color: var(--danger); background: #ff6b7d1a; }
+.spy-ico { font-size: 3rem; line-height: 1.1; }
+.spy-t { font-size: 1.5rem; font-weight: 900; color: var(--danger); }
+.spy-loc { font-size: 2rem; font-weight: 900; color: var(--amber); }
+.loc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.loc { font: inherit; font-weight: 700; color: var(--text); background: var(--card); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 6px; cursor: pointer; }
+.loc.x { text-decoration: line-through; opacity: .4; }

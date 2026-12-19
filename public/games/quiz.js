@@ -100,6 +100,8 @@
           disabled: host ? null : 'disabled',
           onclick: () => send('mode', { mode: m }),
         }, el('span', { text: label })))),
+      el('h2', { text: 'الفئات' }),
+      catChips(host),
       el('h2', { text: 'كم سؤال تحبو؟' }),
       el('div', { class: 'role-chips qcounts' }, st.counts.map((c) =>
         el('button', {
@@ -126,6 +128,24 @@
       el('div', { class: 'card' }, body),
       isTeams() ? teamPicker() : el('div', { class: 'card' }, el('h2', { text: 'اللاعبين' }), board()),
     ];
+  }
+
+  function catChips(host) {
+    const sel = st.config.cats;
+    const all = !sel.length;
+    const toggle = (name) => {
+      if (all) return send('cats', { cats: [name] }); // من «الكل»: نبدأو بفئة وحدة
+      const cur = sel.slice();
+      const i = cur.indexOf(name);
+      if (i >= 0) { if (cur.length === 1) return S.toast('لازم فئة وحدة على الأقل'); cur.splice(i, 1); } else cur.push(name);
+      send('cats', { cats: cur });
+    };
+    return el('div', { class: 'role-chips qcats' },
+      el('button', { class: 'rchip' + (all ? ' on' : ''), type: 'button', disabled: host ? null : 'disabled', onclick: () => send('cats', { cats: [] }) }, el('span', { text: '🎲 الكل' })),
+      st.allCats.map((c) => el('button', {
+        class: 'rchip' + (!all && sel.includes(c.name) ? ' on' : ''), type: 'button', disabled: host ? null : 'disabled',
+        onclick: () => toggle(c.name),
+      }, el('span', { text: c.name }))));
   }
 
   function teamPicker() {

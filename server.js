@@ -10,6 +10,8 @@ const IMPL = {
   uno: require('./games/uno'),
   draw: require('./games/draw'),
   quiz: require('./games/quiz'),
+  spy: require('./games/spy'),
+  ludo: require('./games/ludo'),
 };
 
 const app = express();
@@ -97,6 +99,16 @@ const GAMES = {
     id: 'draw', icon: '🎨', name: 'ارسم وخمّن',
     desc: 'واحد يرسم والباقي يخمّنو الكلمة قبل ما يخلص الوقت.',
     min: 3, max: 12, ready: true,
+  },
+  spy: {
+    id: 'spy', icon: '🥸', name: 'الجاسوس',
+    desc: 'الكل يعرف المكان إلا الجاسوس. اسولو بعض بذكاء وكشفو الجاسوس قبل ما يعرف المكان.',
+    min: 3, max: 12, ready: true,
+  },
+  ludo: {
+    id: 'ludo', icon: '🎲', name: 'دوداش (لودو)',
+    desc: 'ارمي النرد، اخرج بـ 6، كُل قطع الخصوم ووصّل قطعك الأربعة للدار قبل الكل.',
+    min: 2, max: 4, ready: true,
   },
   quiz: {
     id: 'quiz', icon: '⚡', name: 'تحدي الأسئلة',

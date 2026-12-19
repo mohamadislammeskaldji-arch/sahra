@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f0b1f">
+  <meta name="theme-color" content="#0d1829">
   <title>سهرة — ألعاب مع الصحاب</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%8C%99%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%230d1829%27/%3E%3Cpath d=%27M50 8 61 27 84 19 76 42 92 50 76 58 84 81 61 73 50 92 39 73 16 81 24 58 8 50 24 42 16 19 39 27Z%27 fill=%27%23f4b740%27/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="games/draw.css">
   <link rel="stylesheet" href="games/quiz.css">
+  <link rel="stylesheet" href="games/spy.css">
+  <link rel="stylesheet" href="games/ludo.css">
 </head>
 <body>
-  <div class="stars" aria-hidden="true"></div>
-
+  
   <header class="top">
     <a class="brand" href="/" aria-label="سهرة">
-      <span class="moon">🌙</span><span>سهرة</span>
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 4 62 22 85 15 78 38 96 50 78 62 85 85 62 78 50 96 38 78 15 85 22 62 4 50 22 38 15 15 38 22Z"/><circle cx="50" cy="50" r="13"/></svg><span>سهرة</span>
     </a>
     <div id="me" class="me" hidden>
       <span id="meName"></span>
@@ -30,7 +31,7 @@
     <!-- 1) الاسم -->
     <section id="viewName" class="view">
       <div class="hero">
-        <h1>سهرة <em>مع الصحاب</em></h1>
+        <h1>سهرة مع الصحاب</h1>
         <p>ألعاب جماعية أونلاين. بلا تسجيل، بلا حساب، برك اسمك وتبدا.</p>
       </div>
       <form id="nameForm" class="card narrow" autocomplete="off">
@@ -43,16 +44,11 @@
 
     <!-- 2) الرئيسية -->
     <section id="viewHome" class="view" hidden>
-      <div class="actions">
-        <div class="card">
-          <h2>اعمل غرفة</h2>
-          <p class="muted">ديما تعمل غرفة، تعطي الكود للصحاب، وتختارو اللعبة.</p>
-          <button id="createBtn" class="btn primary" type="button">غرفة جديدة</button>
-        </div>
-        <form id="joinForm" class="card" autocomplete="off">
-          <h2>ادخل بكود</h2>
-          <p class="muted">صاحبك عطاك كود؟ حطه هنا.</p>
-          <input id="codeInput" class="code-input" type="text" maxlength="5" placeholder="ABCDE" inputmode="latin" autocapitalize="characters" spellcheck="false" required>
+      <div class="start card">
+        <button id="createBtn" class="btn primary big" type="button">اعمل غرفة جديدة</button>
+        <p class="start-or"><span>ولا ادخل بكود صاحبك</span></p>
+        <form id="joinForm" class="join-row" autocomplete="off">
+          <input id="codeInput" class="code-input" type="text" maxlength="5" placeholder="ABCDE" inputmode="latin" autocapitalize="characters" spellcheck="false" required aria-label="كود الغرفة">
           <button class="btn" type="submit">ادخل</button>
         </form>
       </div>
@@ -135,5 +131,7 @@
   <script src="games/uno.js"></script>
   <script src="games/draw.js"></script>
   <script src="games/quiz.js"></script>
+  <script src="games/spy.js"></script>
+  <script src="games/ludo.js"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ let pushes = 0;
 const game = create({ room, push: () => pushes++, end: () => {} });
 game.start();
 const views = room.players.map(p => game.view(p.id));
-assert(views.every(v => v.hand.length === 7), 'each player receives seven cards');
+assert(views.every(v => v.hand.length >= 7 && v.hand.length <= 11), 'each player receives seven cards (a starting action card may add draws)');
 assert(views[0].top && ['red','yellow','green','blue'].includes(views[0].currentColor), 'starts with a colored card');
 const allCards = views.flatMap(v => v.hand.map(c => c.id));
 assert.strictEqual(new Set(allCards).size, allCards.length, 'hands contain no duplicate cards');

@@ -53,6 +53,70 @@ const ROLES = {
     name: 'الغراب', icon: '🐦', team: 'village',
     desc: 'كل ليلة تعلّم لاعب، وفي تصويت النهار يبدا بـ +2 صوت ضده. ما يعرفوش أنت.',
   },
+  knight: {
+    name: 'فارس السيف الصدئ', icon: '🗡️', team: 'village',
+    desc: 'إذا قتلتك الذئاب، سيفك الصدئ يقتل أول ذئب على يسارك في الصباح الجاي.',
+  },
+  medium: {
+    name: 'الوسيط', icon: '👻', team: 'village',
+    desc: 'ليلاً تقدر تتكلم مع الأموات في شات الأموات وتسمع نصايحهم، وتقرا شاتهم طول اللعبة.',
+  },
+  judge: {
+    name: 'القاضي المتلعثم', icon: '⚖️', team: 'village',
+    desc: 'مرة وحدة في اللعبة، نهاراً، تطلب تصويت إضافي بعد التصويت العادي. تنكشف هويتك كي تطلبو.',
+  },
+  sisters: {
+    name: 'الأختان', icon: '👭', team: 'village',
+    desc: 'بطاقتين (لاعبتين): كل وحدة تعرف الأخرى من البداية. يستعمل مكانين.',
+  },
+  sister: {
+    name: 'أخت', icon: '👭', team: 'village',
+    desc: 'تعرف أختك من البداية، وتقدرو تتفقو سراً. ثقو في بعض.',
+  },
+  brothers: {
+    name: 'الإخوة الثلاثة', icon: '👬', team: 'village',
+    desc: 'ثلاث بطاقات (ثلاث لاعبين): يعرفو بعضهم من البداية. يستعمل ثلاث أماكن.',
+  },
+  brother: {
+    name: 'أخ', icon: '👬', team: 'village',
+    desc: 'تعرف إخوتك الاثنين من البداية. ثقو في بعض.',
+  },
+  wild_child: {
+    name: 'الطفل المتوحش', icon: '🧒', team: 'village',
+    desc: 'الليلة الأولى تختار قدوة. إذا مات قدوتك (بأي طريقة) تتحوّل لذئب وتنضم للذئاب.',
+  },
+  troublemaker: {
+    name: 'المشعوذ', icon: '🃏', team: 'village',
+    desc: 'الليلة الأولى تبدّل دور لاعبين اثنين. هما يعرفو دورهم الجديد (ما يعرفوش شكون بدّل).',
+  },
+  drunk: {
+    name: 'السكير', icon: '🍺', team: 'village',
+    desc: 'ما عندك قدرة وما تعرفش دورك الحقيقي. في الليلة الثالثة تفيق وتاخذ دور جديد (تعرفه في سرّك).',
+  },
+  big_bad_wolf: {
+    name: 'الذئب الكبير', icon: '👹', team: 'wolves',
+    desc: 'ذئب. ما دام ما مات حتى ذئب، كل ليلة تاكل ضحية ثانية بروحك بعد ضحية الذئاب.',
+  },
+  mystic_wolf: {
+    name: 'الذئب الغامض', icon: '🌫️', team: 'wolves',
+    desc: 'ذئب. كل ليلة تكشف الدور الحقيقي لواحد من اللاعبين.',
+  },
+  infect_father: {
+    name: 'أبو الذئاب', icon: '🧬', team: 'wolves',
+    desc: 'ذئب. مرة وحدة في اللعبة، بدل ما يموت ضحية الذئاب، تحوّلو لذئب ينضم لكم.',
+  },
+  disguised_wolf: {
+    name: 'الذئب المتخفي', icon: '🎭', team: 'wolves',
+    desc: 'ذئب. العرّاف يشوفك «قروي» كي يفحصك.',
+  },
+  angel: {
+    name: 'الملاك', icon: '😇', team: 'solo',
+    desc: 'هدفك تتعدم بتصويت النهار الأول. إذا نجحت تربح وحدك! إذا فاتتك الفرصة تلعب كقروي.',
+  },
+  serial_killer: {
+    name: 'القاتل المتسلسل', icon: '🔪', team: 'solo',
+    desc: 'تقتل واحد كل ليلة. الذئاب ما يقدروش عليك. تربح إذا بقيت وحدك.',
+  },
   tanner: {
     name: 'المهرج', icon: '🤡', team: 'solo',
     desc: 'هدفك تخلي القرية تعدمك بالتصويت. إذا نجحت تربح وحدك!',
@@ -60,6 +124,12 @@ const ROLES = {
 };
 
 // ترتيب إضافة الشخصيات الخاصة تلقائياً حسب عدد اللاعبين
-const SPECIAL_ORDER = ['seer', 'witch', 'hunter', 'guardian', 'cupid', 'mayor', 'little_girl', 'elder', 'bear', 'fox', 'raven', 'tanner'];
+// الشخصيات اللي يختارها الإعداد المقترح تلقائياً
+const DEFAULT_ORDER = ['seer', 'witch', 'hunter', 'guardian', 'cupid', 'mayor', 'little_girl', 'elder', 'bear', 'fox', 'raven', 'tanner'];
+// كل الشخصيات القابلة للاختيار
+const SPECIAL_ORDER = [...DEFAULT_ORDER, 'knight', 'medium', 'judge', 'sisters', 'brothers', 'wild_child', 'troublemaker', 'drunk',
+  'big_bad_wolf', 'mystic_wolf', 'infect_father', 'disguised_wolf', 'angel', 'serial_killer'];
+// بطاقات تتوزع على أكثر من لاعب
+const GROUP = { sisters: ['sister', 'sister'], brothers: ['brother', 'brother', 'brother'] };
 
-module.exports = { ROLES, SPECIAL_ORDER };
+module.exports = { ROLES, SPECIAL_ORDER, DEFAULT_ORDER, GROUP };

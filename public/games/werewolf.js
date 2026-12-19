@@ -71,6 +71,7 @@
       el('div', { class: 'sec-title', text: m.name }),
       el('div', { class: 'sec-sub', text: m.desc }),
     ];
+    if (st.you.kin && st.you.kin.length) kids.push(el('div', { class: 'pack love', text: (role === 'sister' ? '👭 أختك: ' : '👬 إخوتك: ') + st.you.kin.map(nm).join('، ') }));
     if (st.you.pack && st.you.pack.length) kids.push(el('div', { class: 'pack', text: '🐺 رفاقك الذئاب: ' + st.you.pack.map(nm).join('، ') }));
     if (st.you.lover) kids.push(el('div', { class: 'pack love', text: '💘 حبيبك: ' + nm(st.you.lover) }));
     return el('button', { class: 'secret shown role-' + m.team + (big ? ' big' : ''), type: 'button', onclick: toggle }, kids);
@@ -97,6 +98,7 @@
         if (p.id === st.mayorId) tags.push('🎖️');
         if (st.you.lover === p.id) tags.push('💘');
         if (st.you.pack && st.you.pack.includes(p.id)) tags.push('🐺');
+        if (st.you.kin && st.you.kin.includes(p.id)) tags.push('🤝');
         if (st.phase === 'vote' && p.voted) tags.push('✔️');
         if ((st.phase === 'deal' || st.phase === 'day') && p.ready) tags.push('✅');
         const r = p.role ? meta(p.role) : null;
@@ -125,9 +127,9 @@
   function viewSetup() {
     const cfg = st.config;
     const n = st.players.length;
-    const villagers = n - cfg.wolves - cfg.roles.length;
+    const villagers = n - cfg.wolves - st.cardCount;
     const setCfg = (patch) => send('config', { wolves: cfg.wolves, roles: cfg.roles, ...patch });
-    const summary = el('p', { class: 'muted center', text: `${n} لاعبين: 🐺 ${cfg.wolves} ذئاب · ✨ ${cfg.roles.length} شخصيات خاصة · 🧑‍🌾 ${Math.max(0, villagers)} قرويين` });
+    const summary = el('p', { class: 'muted center', text: `${n} لاعبين: 🐺 ${cfg.wolves} ذئاب · ✨ ${st.cardCount} شخصيات خاصة · 🧑‍🌾 ${Math.max(0, villagers)} قرويين` });
 
     const chips = el('div', { class: 'role-chips' }, st.specials.map((id) => {
       const m = meta(id);
@@ -192,6 +194,37 @@
             onPick: (id) => { local.sel = local.sel.includes(id) ? local.sel.filter((x) => x !== id) : local.sel.concat(id).slice(-2); rerender(); },
           }),
           el('button', { class: 'btn primary big', type: 'button', disabled: local.sel.length === 2 ? null : 'disabled', text: 'اربطهم 💘', onclick: () => send('act', { targets: local.sel }) }));
+      case 'troublemaker':
+        return el('div', { class: 'card act' },
+          el('h2', { text: '🃏 بدّل دور لاعبين' }),
+          el('p', { class: 'muted small', text: 'اختار لاعبين اثنين (مش أنت): يتبدلو أدوارهم.' }),
+          targetGrid(a.targets, {
+            selected: local.sel,
+            onPick: (id) => { local.sel = local.sel.includes(id) ? local.sel.filter((x) => x !== id) : local.sel.concat(id).slice(-2); rerender(); },
+          }),
+          el('button', { class: 'btn primary big', type: 'button', disabled: local.sel.length === 2 ? null : 'disabled', text: 'بدّل 🃏', onclick: () => send('act', { targets: local.sel }) }));
+      case 'wildchild':
+        return el('div', { class: 'card act' }, el('h2', { text: '🧒 اختار قدوتك' }),
+          el('p', { class: 'muted small', text: 'إذا مات، تتحول لذئب.' }), targetGrid(a.targets, { onPick: pick }));
+      case 'mystic':
+        return el('div', { class: 'card act wolf' }, el('h2', { text: '🌫️ شكون تكشف دوره؟' }), targetGrid(a.targets, { onPick: pick }));
+      case 'bigwolf':
+        return el('div', { class: 'card act wolf' },
+          el('h2', { text: '👹 ضحيتك الثانية' }),
+          el('p', { class: 'muted small', text: 'ما دام ما مات حتى ذئب، تاكل واحد زيادة.' }),
+          targetGrid(a.targets, { onPick: pick }),
+          el('button', { class: 'btn ghost', type: 'button', text: 'نكتفي بضحية الذئاب', onclick: () => send('act', { skip: true }) }));
+      case 'killer':
+        return el('div', { class: 'card act' },
+          el('h2', { text: '🔪 شكون تقتل الليلة؟' }), targetGrid(a.targets, { onPick: pick }),
+          el('button', { class: 'btn ghost', type: 'button', text: 'ما نقتلش', onclick: () => send('act', { skip: true }) }));
+      case 'infect':
+        return el('div', { class: 'card act wolf' },
+          el('h2', { text: '🧬 تحوّل الضحية لذئب؟' }),
+          el('p', { class: 'muted', text: `ضحية الذئاب: ${nm(a.victim)}. مرة وحدة في اللعبة تحوّلو بدل ما يموت.` }),
+          el('div', { class: 'row-btns' },
+            el('button', { class: 'btn primary big', type: 'button', text: '🧬 حوّلو', onclick: () => send('act', { infect: true }) }),
+            el('button', { class: 'btn ghost', type: 'button', text: 'خلّيه يموت', onclick: () => send('act', { skip: true }) })));
       case 'guardian':
         return el('div', { class: 'card act' },
           el('h2', { text: '🛡️ شكون تحمي الليلة؟' }),
@@ -286,6 +319,7 @@
         st.you.alive
           ? el('button', { class: 'btn ' + (mine ? '' : 'primary') + ' big', type: 'button', text: mine ? 'ألغي استعدادي ↩️' : 'جاهز نصوّت 🗳️', onclick: () => send('readyVote') })
           : null,
+        st.you.judgeCan ? el('button', { class: 'btn', type: 'button', text: '⚖️ اطلب تصويت إضافي (مرة وحدة)', onclick: () => send('judge') }) : null,
         st.you.isHost ? el('button', { class: 'btn ghost', type: 'button', text: 'ابدأ التصويت الآن ⏭️', onclick: () => send('skipDiscuss') }) : null),
       roleCard(false), notesBox(), playersBoard()];
   }
@@ -300,6 +334,7 @@
         el('p', { class: 'muted small', text: `صوّتو (${voted}/${alive}). تقدر تبدّل قبل ما يخلص الوقت.` + (st.mayorId ? ' صوت العمدة = صوتين.' : '') }),
         st.raven ? el('p', { class: 'warn', text: `🪶 ${nm(st.raven)} عندو +2 صوت من الغراب.` }) : null,
         targetGrid(st.voteTargets, { selected: st.myVote, onPick: (id) => send('vote', { target: id }) }),
+        st.you.judgeCan ? el('button', { class: 'btn', type: 'button', text: '⚖️ اطلب تصويت إضافي (مرة وحدة)', onclick: () => send('judge') }) : null,
         el('button', { class: 'btn' + (st.myVote === 'skip' ? ' picked' : ' ghost'), type: 'button', text: st.myVote === 'skip' ? 'امتنعت ✓' : 'نمتنع', onclick: () => send('vote', { skip: true }) })));
     } else out.push(el('div', { class: 'card' }, el('p', { class: 'muted center', text: `التصويت جاري… (${voted}/${alive})` })));
     out.push(logBox(), roleCard(false), notesBox(), playersBoard());
@@ -311,6 +346,8 @@
     wolves: ['🐺 الذئاب ربحو!', 'سيطرو على القرية.'],
     lovers: ['💘 العاشقين ربحو!', 'بقاو وحدهم الاثنين.'],
     tanner: ['🤡 المهرج ربح!', 'القرية أعدمتو بنفسها.'],
+    angel: ['😇 الملاك ربح!', 'القرية أعدمتو في التصويت الأول.'],
+    killer: ['🔪 القاتل المتسلسل ربح!', 'بقا وحدو.'],
     draw: ['⚖️ تعادل', 'ما بقا حتى واحد.'],
   };
 

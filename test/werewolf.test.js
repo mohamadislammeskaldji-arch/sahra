@@ -5,6 +5,7 @@ const assert = require('assert');
 const { io: Client } = require('socket.io-client');
 const { server, io } = require('../server');
 const { SPECIAL_ORDER } = require('../games/werewolf-roles');
+const { configError } = require('../games/werewolf');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const call = (s, ev, data) => new Promise((res) => s.emit(ev, data, res));
@@ -44,7 +45,9 @@ async function playOne(port, n, gameNo) {
         for (const p of st.players) {
           if (p.alive) assert.equal(p.role, null, 'alive roles must stay hidden');
         }
-        if (st.you.role !== 'wolf') assert.equal(st.you.pack, null, 'only wolves see the pack');
+        const myTeam = st.you.role && st.rolesMeta[st.you.role].team;
+        if (myTeam !== 'wolves') assert.equal(st.you.pack, null, 'only the wolf team sees the pack');
+        if (st.you.role !== 'sister' && st.you.role !== 'brother') assert.equal(st.you.kin, null, 'only siblings see kin');
         if (st.phase !== 'night' || !st.act || st.act.step !== 'wolves') {
           assert(!st.act || !st.act.votes, 'wolf votes only for wolves during their step');
         }
@@ -59,8 +62,11 @@ async function playOne(port, n, gameNo) {
         const act = (action, data) => sock.emit('game:action', { action, data }, (res) => { if (!res.ok) bot.lastKey = ''; });
 
         if (st.phase === 'setup' && st.you.isHost) {
-          const cfg = { wolves: st.suggest.wolves, roles: shuffle(SPECIAL_ORDER).slice(0, Math.floor(Math.random() * (st.suggest.roles.length + 2))) };
-          if (cfg.wolves + cfg.roles.length > n) cfg.roles = cfg.roles.slice(0, n - cfg.wolves);
+          let cfg;
+          do {
+            cfg = { wolves: st.suggest.wolves, roles: shuffle(SPECIAL_ORDER).slice(0, Math.floor(Math.random() * (st.suggest.roles.length + 4))) };
+            while (cfg.roles.length && configError(cfg, n)) cfg.roles.pop();
+          } while (configError(cfg, n));
           sock.emit('game:action', { action: 'config', data: cfg }, (res) => {
             assert(res.ok, 'config ok: ' + JSON.stringify(res) + JSON.stringify(cfg));
             act('deal');
@@ -69,7 +75,9 @@ async function playOne(port, n, gameNo) {
         else if (st.phase === 'night' && st.act && !st.acted) {
           const a = st.act;
           const t = a.targets && a.targets.length ? pick(a.targets) : null;
-          if (a.step === 'cupid') act('act', { targets: shuffle(a.targets).slice(0, 2) });
+          if (a.step === 'cupid' || a.step === 'troublemaker') act('act', { targets: shuffle(a.targets).slice(0, 2) });
+          else if (a.step === 'infect') act('act', Math.random() < 0.7 ? { infect: true } : { skip: true });
+          else if (a.step === 'bigwolf' || a.step === 'killer') act('act', Math.random() < 0.2 ? { skip: true } : { target: t });
           else if (a.step === 'peek') act('peek');
           else if (a.step === 'witch') {
             const c = Math.random();
@@ -79,7 +87,7 @@ async function playOne(port, n, gameNo) {
           } else if (a.step === 'guardian' || a.step === 'raven') act('act', Math.random() < 0.2 ? { skip: true } : { target: t });
           else if (t) act('act', { target: t });
         } else if (st.phase === 'hunter' && st.act) act('shoot', Math.random() < 0.2 ? {} : { target: pick(st.act.targets) });
-        else if (st.phase === 'day' && st.you.alive) act('readyVote');
+        else if (st.phase === 'day' && st.you.alive) { if (st.you.judgeCan && Math.random() < 0.7) act('judge'); act('readyVote'); }
         else if (st.phase === 'vote' && st.you.alive) {
           if (Math.random() < 0.1) act('vote', { skip: true });
           else act('vote', { target: pick(st.voteTargets) });
