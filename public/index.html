@@ -118,12 +118,14 @@
   <nav id="dockBar" class="dock-bar" hidden aria-label="أدوات الغرفة">
     <button id="dockMic" class="dock-btn" type="button"><span class="di">🎙️</span><span class="dl">شغّل المايك</span></button>
     <button id="dockVoice" class="dock-btn" type="button"><span class="di">👥</span><span class="dl">الصوت</span><i class="dock-dot" hidden></i></button>
+    <button id="dockSound" class="dock-btn" type="button"><span class="di">🔊</span><span class="dl">المؤثرات</span></button>
     <button id="dockChat" class="dock-btn" type="button"><span class="di">💬</span><span class="dl">شات</span><b class="dock-badge" hidden>0</b></button>
   </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="sounds.js"></script>
   <script src="app.js"></script>
   <script src="chat.js"></script>
   <script src="games/barra.js"></script>

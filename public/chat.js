@@ -166,7 +166,7 @@
   }
 
   socket.on('chat:policy', (p) => { policy = p; applyPolicy(); });
-  socket.on('chat:message', (m) => addMessage(m, false));
+  socket.on('chat:message', (m) => { addMessage(m, false); if (window.Sahra && Sahra.sound) Sahra.sound.play('msg'); });
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

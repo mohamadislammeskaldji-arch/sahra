@@ -36,6 +36,7 @@
   let toastTimer;
   function toast(msg) {
     const t = $('toast');
+    if (window.Sahra && Sahra.sound) Sahra.sound.play(/خطأ|ماشي|ما |مش|غير|لا /.test(String(msg)) ? 'error' : 'pop');
     t.textContent = msg;
     t.classList.add('show');
     clearTimeout(toastTimer);
@@ -53,7 +54,9 @@
   // مدخل للألعاب (كل لعبة في public/games/<id>.js تسجّل روحها هنا)
   let activeGame = null;
   const roomHooks = [];
+  const _snd = window.Sahra && window.Sahra.sound;
   window.Sahra = {
+    sound: _snd,
     el, toast, games: {}, socket, playerId,
     getRoom: () => room,
     onRoom: (fn) => roomHooks.push(fn), // fn(room|null): دخول الغرفة (ولو إعادة اتصال) أو الخروج منها
@@ -518,6 +521,11 @@
   socket.on('catalog', (list) => { catalog = list; renderHomeCatalog(); if (room) renderRoom(); });
 
   socket.on('room:update', (r) => {
+    if (room && room.code === r.code && Sahra.sound) {
+      const a = (room.players || []).length, b = (r.players || []).length;
+      if (b > a) Sahra.sound.play('join'); else if (b < a) Sahra.sound.play('leave');
+      if (room.status !== 'playing' && r.status === 'playing') Sahra.sound.play('start');
+    }
     room = r;
     if (currentView === 'viewGame' && r.status !== 'playing') { stopGameUI(); show('viewRoom'); }
     renderRoom();
@@ -528,6 +536,11 @@
     const g = window.Sahra.games[state.game];
     if (!g) return;
     if (activeGame && activeGame !== state.game) stopGameUI();
+    if (Sahra.sound && state.turn !== undefined) {
+      const mine = state.turn === playerId;
+      if (mine && window.__wasMyTurn !== true) Sahra.sound.play('turn');
+      window.__wasMyTurn = mine;
+    }
     activeGame = state.game;
     if (currentView !== 'viewGame') show('viewGame');
     g.render(state, $('gameRoot'));
@@ -540,6 +553,8 @@
   });
 
   socket.on('game:ended', ({ message }) => {
+    window.__wasMyTurn = undefined;
+    if (Sahra.sound) Sahra.sound.play('end');
     stopGameUI();
     if (room) { show('viewRoom'); renderRoom(); }
     toast(message);

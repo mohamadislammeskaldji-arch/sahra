@@ -109,6 +109,7 @@ const GAMES = {
     id: 'ludo', icon: '🎲', name: 'دوداش (لودو)',
     desc: 'ارمي النرد، اخرج بـ 6، كُل قطع الخصوم ووصّل قطعك الأربعة للدار قبل الكل.',
     min: 2, max: 4, ready: true,
+    disabled: true, // موقوفة مؤقتاً: ما تظهر في القائمة ولا تنفتح. شيل هذا السطر باش ترجع.
   },
   quiz: {
     id: 'quiz', icon: '⚡', name: 'تحدي الأسئلة',
@@ -263,7 +264,7 @@ function findPlayerRoom(socket) {
 }
 
 io.on('connection', (socket) => {
-  socket.emit('catalog', Object.values(GAMES));
+  socket.emit('catalog', Object.values(GAMES).filter(g => !g.disabled));
 
   socket.on('room:create', ({ name, playerId } = {}, cb) => {
     const n = cleanName(name);
@@ -320,7 +321,7 @@ io.on('connection', (socket) => {
     if (!room) return ack(cb, { ok: false, error: 'ما أنتش في غرفة.' });
     if (room.hostId !== socket.data.playerId) return ack(cb, { ok: false, error: 'برك صاحب الغرفة يختار اللعبة.' });
     if (room.status !== 'lobby') return ack(cb, { ok: false, error: 'اللعبة بدات.' });
-    if (game !== null && !GAMES[game]) return ack(cb, { ok: false, error: 'لعبة غير معروفة.' });
+    if (game !== null && (!GAMES[game] || GAMES[game].disabled)) return ack(cb, { ok: false, error: 'لعبة غير معروفة.' });
     room.game = game;
     broadcast(room);
     ack(cb, { ok: true });
@@ -332,6 +333,7 @@ io.on('connection', (socket) => {
     if (room.hostId !== socket.data.playerId) return ack(cb, { ok: false, error: 'برك صاحب الغرفة يبدأ اللعبة.' });
     const g = GAMES[room.game];
     if (!g) return ack(cb, { ok: false, error: 'اختار لعبة الأول.' });
+    if (g.disabled) return ack(cb, { ok: false, error: 'هذي اللعبة موقوفة حاليا.' });
     if (!g.ready) return ack(cb, { ok: false, error: 'هذي اللعبة قيد التصميم، قريب تكون جاهزة.' });
     const n = room.players.length;
     if (n < g.min) return ack(cb, { ok: false, error: `تحتاجو ${g.min} لاعبين على الأقل.` });

@@ -88,7 +88,7 @@
       el('b', { text: my ? 'دورك!' : `دور ${turnP.name}` }),
       st.remainingMs && (st.phase === 'roll' || st.phase === 'move') ? el('span', { class: 'chip timer', 'data-timer': '' }) : null));
     bits.push(el('div', { class: 'ld-dice' + (rolling ? ' roll' : ''), text: st.dice ? DICE[st.dice] : '🎲' }));
-    if (st.phase === 'roll' && my) bits.push(el('button', { class: 'btn primary big', type: 'button', text: 'ارمي النرد 🎲', onclick: () => send('roll') }));
+    if (st.phase === 'roll' && my) bits.push(el('button', { class: 'btn primary big', 'data-sfx': 'dice', type: 'button', text: 'ارمي النرد 🎲', onclick: () => send('roll') }));
     else if (st.phase === 'move' && my) bits.push(el('div', { class: 'muted center', text: 'اضغط على قطعة تتحرك (الدائرة المنقطة).' }));
     else if (st.phase === 'pass') bits.push(el('div', { class: 'muted center', text: 'ما كاينش حركة ممكنة…' }));
     else bits.push(el('div', { class: 'muted center', text: my ? '' : 'استنى دورك…' }));

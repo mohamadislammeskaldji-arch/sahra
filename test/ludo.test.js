@@ -59,10 +59,10 @@ const ph = (g) => g.view('p1').phase;
     g.handle('p1', 'roll'); g.handle('p1', 'move', { piece: 0 }); assert.equal(s.pos.p1[0], 51, 'enters home column'); }
 
   // الوصول للدار بالرقم الصحيح بالضبط + الفوز
-  { const { g, s } = mk(2, [3, 2]); g.handle('p1', 'begin');
+  { const { g, s } = mk(2, [3, 1, 2]); g.handle('p1', 'begin');
     s.pos.p1 = [54, 56, 56, 56];
-    g.handle('p1', 'roll'); assert.equal(ph(g), 'pass', '3 from 54 overshoots → no legal move'); await wait(60);
-    g.handle('p2', 'roll'); await wait(60); // p2 يرمي (قاعدة بلا حركة)
+    g.handle('p1', 'roll'); assert.equal(ph(g), 'pass', '3 from 54 overshoots → no legal move'); await wait(250);
+    g.handle('p2', 'roll'); await wait(250); // p2 يرمي (قاعدة بلا حركة)
     assert.equal(g.view('p1').turn, 'p1'); g.handle('p1', 'roll'); // 2 → 56
     assert(g.view('p1').legal.includes(0)); g.handle('p1', 'move', { piece: 0 });
     assert.equal(ph(g), 'over'); assert.equal(g.view('p2').winner, 'p1'); assert(g.handle('p1', 'again').ok); assert.equal(ph(g), 'setup'); }
